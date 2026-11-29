@@ -1,7 +1,9 @@
 # AGENTS.md
 
 Guidance for coding agents working on this repository. User-facing documentation is the
-built-in help, `crates/taggr-tui/src/guide.txt` (`taggr-tui --help`); keep it consistent with behaviour.
+built-in help, `crates/taggr-tui/src/guide.txt` (`taggr-tui --help`) and
+`crates/taggr-cli/src/help.txt` (`taggr-cli --help`), plus `README.md`; keep them consistent
+with behaviour.
 
 ## What this is
 
@@ -13,16 +15,18 @@ everything the web app (`../taggr/src/frontend/src`) does that a delegated sessi
 
 Sign-in is a delegation: the client makes a random session key and shows the web app's
 `#/delegate/<domain>/<principal>` link (the custom-domain flow); the user authorises it in the
-browser and the backend resolves the session to their account for 4 weeks (`identity.rs`).
+browser and the backend resolves the session to their account for 4 weeks
+(`crates/taggr-core/src/identity.rs`).
 Methods the backend gates with `raw_caller` (tips, proposals and votes, `set_bucket`,
 `create_user`, principal change, `crypt`, cold wallet) reject sessions, and ledger and
-management-canister calls would run as the session key: none of that is in the TUI.
+management-canister calls would run as the session key: none of that is in either client.
+Check `../taggr/src/backend/updates.rs` before adding a write: it must use `caller`.
 
 ## Commands
 
 ```sh
-cargo build                 # debug binary: ./target/debug/taggr-tui
-cargo test                  # unit tests (markdown, drafts, patches, session key, sign-in link)
+cargo build                 # debug binaries: ./target/debug/taggr-tui, ./target/debug/taggr-cli
+cargo test                  # unit tests (markdown, drafts, patches, session key, sign-in link, CLI)
 cargo clippy                # keep it clean
 cargo fmt
 nix build .#taggr-tui .#taggr-cli   # packages; only when touching nix/ or dependencies
@@ -118,8 +122,8 @@ share; `crates/taggr-tui` is the TUI, `crates/taggr-cli` the agent CLI.
   (`draw::hints`) lists the keys for the selected target.
 - **Backend shapes**: JSON methods take `null`, a value, or an array of arguments
   (`ic::encode_args`); updates reply `{"Ok": …}`/`{"Err": …}` (`Api::call`), a few toggles
-  reply bare values (`Api::call_any`). `add_post`, `edit_post`, ledgers and the management
-  canister are Candid. Source of truth: `../taggr/src/backend/{queries,updates}.rs`.
+  reply bare values (`Api::call_any`). `add_post`, `edit_post`, ledgers and buckets are
+  Candid. Source of truth: `../taggr/src/backend/{queries,updates}.rs`.
 - **Posts**: `compose::Draft` writes a template to `~/.cache/taggr-tui/drafts`; top-level
   posts have header lines (`Realm:`, polls `Deadline:`/`Option:`). Local `![](path)`
   pictures are uploaded to the user's bucket on posting. Edits send a diff-match-patch patch
@@ -130,4 +134,17 @@ share; `crates/taggr-tui` is the TUI, `crates/taggr-cli` the agent CLI.
 - **Icons**: Nerd Font glyphs by default via `page::ic(app, nerd, plain)`; always give a plain
   fallback for `icons = "plain"`. Emoji variation selectors and joiners are stripped
   (`markdown::render`, `draw::plain_width`): terminals disagree on their width.
+- **Sign-in**: `identity::load_or_create` keeps one session key per client; the link names
+  the configured domain if the backend lists it, else `localhost` (every canister adds it on
+  init), else the first listed one (`delegation_domain`). The TUI's `Kind::SignIn` page polls
+  `user(null)` every 3 s (`SIGN_IN_POLL`) until it resolves; a stored key that resolves to no
+  user (unauthorised or expired) opens that page at start. Pictures upload only if the user
+  has a bucket and authorised the session after creating it (the web app adds the session to
+  the bucket on Authorise).
+- **CLI**: `out.rs` has one serialisable view per object; JSON is the view, text is its
+  `text()` (header line, body indented two spaces), so both stay in step. Every command
+  prints one value (`Ctx::emit`); `login` may print two (link, then signed in) as JSON lines.
+  Errors: `Usage` exits 2, `SignedOut` 3, anything else 1. Writes build their arguments,
+  return early on `--dry-run` (with the cost where it is known), then check `Ctx::me` before
+  calling. Bodies come from `--body-file` or stdin. New commands go in `help.txt` too.
 - British English in user-facing text, like the web app.

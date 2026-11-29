@@ -4237,7 +4237,7 @@ dependencies = [
 
 [[package]]
 name = "taggr-tui"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "anyhow",
  "candid",
