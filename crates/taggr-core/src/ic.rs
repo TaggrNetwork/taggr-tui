@@ -27,7 +27,7 @@ impl Ic {
             builder = builder.with_identity(id);
         }
         let agent = builder.build()?;
-        if !url.contains("ic0.app") && !url.contains("icp0.io") && !url.contains("icp-api.io") {
+        if !is_mainnet(url) {
             agent.fetch_root_key().await?;
         }
         Ok(Self { agent, canister })
@@ -112,6 +112,21 @@ impl Ic {
         let reply = self.update_raw(canister, method, arg).await?;
         Ok(candid::decode_args(&reply)?)
     }
+}
+
+/// Whether `url` points to a mainnet boundary node (else: a local replica).
+pub fn is_mainnet(url: &str) -> bool {
+    ["ic0.app", "icp0.io", "icp-api.io"]
+        .iter()
+        .any(|h| url.contains(h))
+}
+
+/// `host:port` of a local replica (None on mainnet), for canister subdomains.
+pub fn local_host(url: &str) -> Option<String> {
+    (!is_mainnet(url)).then(|| {
+        let u = url.trim_end_matches('/');
+        u.split_once("://").map(|x| x.1).unwrap_or(u).to_string()
+    })
 }
 
 /// Mirrors the frontend's `getEffParams`: 0 args -> null, 1 -> the arg, N -> array.

@@ -7,7 +7,7 @@
 
 use anyhow::{Context, Result, bail};
 use ic_agent::Identity;
-use ic_agent::identity::BasicIdentity;
+pub use ic_agent::identity::BasicIdentity;
 use std::io::Read;
 use std::path::Path;
 

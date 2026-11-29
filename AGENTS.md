@@ -6,7 +6,8 @@ built-in help, `crates/taggr-tui/src/guide.txt` (`taggr-tui --help`); keep it co
 ## What this is
 
 `taggr-tui`: a terminal client for [Taggr](../taggr) in Rust (edition 2024), a sibling of
-`../mailbox` and `../organiser` with the same look and conventions. A ratatui TUI.
+`../mailbox` and `../organiser` with the same look and conventions. A ratatui TUI, plus
+`taggr-cli`, a non-interactive client for coding agents (`crates/taggr-cli/src/help.txt`).
 It talks to the Taggr canister on the Internet Computer through `ic-agent` and aims to cover
 everything the web app (`../taggr/src/frontend/src`) does that a delegated session may do.
 
@@ -26,7 +27,11 @@ cargo clippy                # keep it clean
 cargo fmt
 nix build                   # package; only when touching nix/ or dependencies
 ./target/debug/taggr-tui --help
+./target/debug/taggr-cli --help
 ```
+
+The CLI's sandbox: `TAGGR_CLI_CONFIG=$S/cfg.toml TAGGR_CLI_SESSION=$S/cli-session`. Its write
+commands take `--dry-run`; on mainnet use nothing else.
 
 Do **not** run `nix profile install`, push, or touch the user's real `~/.config/taggr-tui`,
 `~/.local/share/taggr-tui/session` or `~/.cache/taggr-tui`. Do not commit unless asked.
@@ -62,7 +67,7 @@ On this machine `tmux` may be a shell alias; call `/usr/bin/tmux`. For a local r
 ## Layout
 
 A Cargo workspace: `crates/taggr-core` (library, never released) holds what the clients
-share; `crates/taggr-tui` is the TUI.
+share; `crates/taggr-tui` is the TUI, `crates/taggr-cli` the agent CLI.
 
 | File | Responsibility |
 |---|---|
@@ -83,6 +88,9 @@ share; `crates/taggr-tui` is the TUI.
 | `crates/taggr-tui/src/tui/form.rs` | form popups (text, yes/no, choice, long text via $EDITOR) |
 | `crates/taggr-tui/src/tui/images.rs` | picture fetching, disk cache, graphics protocol choice |
 | `crates/taggr-tui/src/tui/draw.rs` | all rendering; theme in `page.rs` constants |
+| `crates/taggr-cli/src/main.rs` | CLI: argument parsing, commands, login polling, exit codes |
+| `crates/taggr-cli/src/out.rs` | CLI output: one view per object (post, notification, user, realm, hit), text and JSON |
+| `crates/taggr-cli/src/help.txt` | the CLI help, written for agents: commands, output format, exit codes |
 | `nix/`, `flake.nix` | package, Home Manager module (`programs.taggr-tui.settings` → config.toml) |
 
 ## Model

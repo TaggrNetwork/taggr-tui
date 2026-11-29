@@ -78,6 +78,23 @@ impl Post {
     }
 }
 
+/// The emoji the web app shows for a reaction id.
+pub fn reaction_icon(id: u16) -> &'static str {
+    match id {
+        1 => "❌",
+        10 => "❤",
+        11 => "👍",
+        12 => "😢",
+        50 => "🔥",
+        51 => "😂",
+        52 => "💯",
+        53 => "🚀",
+        100 => "⭐",
+        101 => "☠",
+        _ => "?",
+    }
+}
+
 pub fn image_url(bucket: &str, offset: u64, len: u64, local: Option<&str>) -> String {
     let host = match local {
         None => format!("https://{bucket}.raw.icp0.io"),

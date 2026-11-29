@@ -1009,21 +1009,7 @@ pub fn frame_style() -> Style {
     Style::default().fg(Color::Indexed(8))
 }
 
-pub fn reaction_icon(id: u16) -> &'static str {
-    match id {
-        1 => "❌",
-        10 => "❤",
-        11 => "👍",
-        12 => "😢",
-        50 => "🔥",
-        51 => "😂",
-        52 => "💯",
-        53 => "🚀",
-        100 => "⭐",
-        101 => "☠",
-        _ => "?",
-    }
-}
+pub use crate::api::reaction_icon;
 
 fn reactions_line(p: &api::Post) -> String {
     p.reactions

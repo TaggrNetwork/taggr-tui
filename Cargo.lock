@@ -4208,6 +4208,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "taggr-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dirs",
+ "serde",
+ "serde_json",
+ "taggr-core",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "taggr-core"
 version = "0.1.0"
 dependencies = [
@@ -4223,7 +4237,7 @@ dependencies = [
 
 [[package]]
 name = "taggr-tui"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "anyhow",
  "candid",

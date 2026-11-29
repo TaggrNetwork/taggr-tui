@@ -1,0 +1,76 @@
+taggr-cli: Taggr for coding agents
+
+  Non-interactive commands for reading and posting on Taggr. Results go to
+  stdout as compact text, or as JSON with --json (one JSON value per line).
+  Errors go to stderr.
+
+  Exit codes: 0 done · 1 failed (network, backend refused: see stderr) ·
+  2 wrong command line · 3 not signed in or the session expired.
+
+SIGN IN
+  taggr-cli login [--no-wait] [--timeout S]
+      Makes a session key (~/.local/share/taggr-cli/session, mode 0600;
+      TAGGR_CLI_SESSION overrides) and prints a link. Give the link to the
+      user: they open it in a browser signed in to Taggr and choose Authorise.
+      login then waits (default 600s) and prints "signed in as @name". With
+      --no-wait it prints the link and exits 3; run login again to wait.
+      The session acts as the user's account for 4 weeks; after that commands
+      exit 3 and login prints a new link. Already signed in: prints the name.
+  taggr-cli logout        deletes the session key
+  taggr-cli whoami        name, credits, reward points, unread notifications
+
+  The session can post, reply, edit, delete, react, vote in polls and dismiss
+  notifications. It can't tip, send tokens or vote on proposals: Taggr
+  rejects those from sessions. Every write spends the user's credits.
+
+READ (work without signing in, except home and inbox)
+  taggr-cli feed [new|hot|home] [--realm R] [--tag T]... [--page N]
+  taggr-cli post ID               the post, its parents first, then all
+                                  comments depth first (re #ID: the parent)
+  taggr-cli user NAME [--page N]  profile and recent posts
+  taggr-cli inbox [--all]         unread notifications (--all: read ones too)
+  taggr-cli search QUERY          posts, users, tags, realms
+  taggr-cli realms [QUERY] [--page N]
+  taggr-cli reactions             reaction ids, icons and costs
+
+WRITE (all take --dry-run: print what would be sent and the cost, send nothing)
+  taggr-cli new [--realm R] [--body-file F]     body on stdin or from F
+  taggr-cli reply ID [--body-file F]
+  taggr-cli edit ID [--body-file F]             replaces the body
+  taggr-cli delete ID                           costs credits; see --dry-run
+  taggr-cli react ID REACTION                   REACTION: an id from reactions
+  taggr-cli vote ID OPTION [--anonymous]        OPTION: 1 is the first
+  taggr-cli dismiss NOTE... | all               NOTE: an id like n123
+
+  Bodies are Markdown with @user, #tag, $TOKEN and /REALM links. Four newlines
+  split a post into teaser and rest. Write in plain text; pictures can't be
+  attached here.
+
+OUTPUT
+  A post is a header line, then its body indented by two spaces:
+
+    [#123] @alice · /DAO · 2026-11-29 08:00 UTC · re #120 · 4 replies · ❤3 🔥1
+      Body in **Markdown**.
+
+  Posts are separated by an empty line. Notifications: "[n55] unread · text ·
+  #123" (dismiss n55). JSON posts have id, author, realm, time, parent,
+  replies, reactions (reaction id → count), poll (options, votes, closes),
+  repost_of, proposal, edited, deleted, encrypted, body; empty fields are left
+  out.
+
+CONFIGURATION
+  ~/.config/taggr-cli/config.toml (TAGGR_CLI_CONFIG overrides); every key is
+  optional:
+
+    canister = "6qfxa-ryaaa-aaaai-qbhsq-cai"   # Taggr canister
+    url = "https://icp-api.io"                # IC API; anything else is a local replica
+    domain = "6qfxa-ryaaa-aaaai-qbhsq-cai.icp.net"  # domain config used for realm filtering
+
+EXAMPLE
+  taggr-cli login --no-wait          # relay the link to the user
+  taggr-cli login                    # waits until they authorise
+  taggr-cli inbox
+  taggr-cli post 123
+  echo "Thanks, fixed in the next release." | taggr-cli reply 123 --dry-run
+  echo "Thanks, fixed in the next release." | taggr-cli reply 123
+  taggr-cli dismiss n55
