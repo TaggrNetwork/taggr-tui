@@ -25,7 +25,7 @@ cargo build                 # debug binary: ./target/debug/taggr-tui
 cargo test                  # unit tests (markdown, drafts, patches, session key, sign-in link)
 cargo clippy                # keep it clean
 cargo fmt
-nix build                   # package; only when touching nix/ or dependencies
+nix build .#taggr-tui .#taggr-cli   # packages; only when touching nix/ or dependencies
 ./target/debug/taggr-tui --help
 ./target/debug/taggr-cli --help
 ```
@@ -40,11 +40,15 @@ credits and publish content. Write paths are tested against a local replica only
 
 ## Releases
 
-`.github/workflows/ci.yml` checks fmt, clippy, tests and the flake on every push. A push to
-`main` whose `Cargo.toml` version has no release yet publishes `v<version>`: static musl
-binaries for Linux x86_64/aarch64 and macOS binaries for aarch64/x86_64, with `.sha256` files.
-To release, bump the version. `install.sh` downloads the latest release (or uses the flake
-on NixOS); keep its asset names in step with the workflow.
+`.github/workflows/ci.yml` checks fmt, clippy, tests and the flake on every push. Each binary
+is released on its own: a push to `main` whose `crates/taggr-tui/Cargo.toml` version has no
+release yet publishes `v<version>` (marked latest), one whose `crates/taggr-cli/Cargo.toml`
+version has none publishes `cli-v<version>`. Each holds static musl binaries for Linux
+x86_64/aarch64 and macOS binaries for aarch64/x86_64, with `.sha256` files. To release a
+binary, bump its crate's version; `taggr-core` has no releases, so a core change ships when
+the binaries that need it are bumped. `install.sh` downloads the latest TUI release, or with
+`--cli` the latest CLI one (or uses the flake on NixOS: `#taggr-tui`, `#taggr-cli`); keep its
+asset names and tag prefixes in step with the workflow.
 
 ## Running safely
 

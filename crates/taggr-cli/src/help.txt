@@ -58,6 +58,12 @@ OUTPUT
   repost_of, proposal, edited, deleted, encrypted, body; empty fields are left
   out.
 
+INSTALL
+  curl -fsSL https://raw.githubusercontent.com/TaggrNetwork/taggr-tui/main/install.sh | sh -s -- --cli
+
+  Installs the latest release to ~/.local/bin (TAGGR_TUI_INSTALL_DIR
+  overrides); on NixOS: nix profile add github:TaggrNetwork/taggr-tui#taggr-cli.
+
 CONFIGURATION
   ~/.config/taggr-cli/config.toml (TAGGR_CLI_CONFIG overrides); every key is
   optional:

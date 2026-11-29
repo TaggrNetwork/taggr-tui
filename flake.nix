@@ -13,16 +13,31 @@
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
-      packages = forAll (pkgs: {
-        default = pkgs.callPackage ./nix/package.nix { };
+      packages = forAll (pkgs: rec {
+        taggr-tui = pkgs.callPackage ./nix/package.nix { };
+        taggr-cli = pkgs.callPackage ./nix/package.nix {
+          pname = "taggr-cli";
+          description = "Non-interactive Taggr client for coding agents";
+        };
+        default = taggr-tui;
       });
 
-      apps = forAll (pkgs: {
-        default = {
-          type = "app";
-          program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/taggr-tui";
-        };
-      });
+      apps = forAll (
+        pkgs:
+        let
+          p = self.packages.${pkgs.stdenv.hostPlatform.system};
+        in
+        {
+          default = {
+            type = "app";
+            program = "${p.taggr-tui}/bin/taggr-tui";
+          };
+          taggr-cli = {
+            type = "app";
+            program = "${p.taggr-cli}/bin/taggr-cli";
+          };
+        }
+      );
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {

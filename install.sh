@@ -1,9 +1,11 @@
 #!/bin/sh
-# Install taggr-tui from the latest release: one per version, made by CI when
-# a push to main carries a new Cargo.toml version.
+# Install taggr-tui, or with --cli taggr-cli, from its latest release: one per
+# version, made by CI when a push to main carries a new version of the crate.
 #   curl -fsSL https://raw.githubusercontent.com/TaggrNetwork/taggr-tui/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/TaggrNetwork/taggr-tui/main/install.sh | sh -s -- --cli
 # TAGGR_TUI_INSTALL_DIR overrides the destination; the default is ~/.local/bin.
-# NixOS installs the flake instead: nix profile add --no-write-lock-file github:TaggrNetwork/taggr-tui#default.
+# NixOS installs the flake instead: nix profile add --no-write-lock-file github:TaggrNetwork/taggr-tui#taggr-tui
+# (or #taggr-cli).
 set -eu
 
 repo=TaggrNetwork/taggr-tui
@@ -14,6 +16,18 @@ die() {
 	exit 1
 }
 
+# The TUI's releases are tagged v<version> and marked latest; the CLI's are
+# tagged cli-v<version>.
+name=taggr-tui
+prefix=v
+for arg in "$@"; do
+	case $arg in
+	--cli) name=taggr-cli prefix=cli-v ;;
+	--tui) name=taggr-tui prefix=v ;;
+	*) die "unknown argument $arg (--cli or --tui)" ;;
+	esac
+done
+
 case ${HOME:-} in
 '') [ -n "${TAGGR_TUI_INSTALL_DIR:-}" ] || die "HOME is not set; set TAGGR_TUI_INSTALL_DIR" ;;
 esac
@@ -22,10 +36,10 @@ esac
 # binary would run, but the flake is what the Home Manager module builds on.
 if [ -e /etc/NIXOS ]; then
 	command -v nix >/dev/null 2>&1 ||
-		die "NixOS without nix; install with: nix profile add --no-write-lock-file github:$repo#default"
-	nix profile add --no-write-lock-file "github:$repo#default" ||
+		die "NixOS without nix; install with: nix profile add --no-write-lock-file github:$repo#$name"
+	nix profile add --no-write-lock-file "github:$repo#$name" ||
 		die "nix profile add failed"
-	printf 'installed taggr-tui via nix from github:%s#default\n' "$repo"
+	printf 'installed %s via nix from github:%s#%s\n' "$name" "$repo" "$name"
 	exit 0
 fi
 
@@ -45,7 +59,7 @@ arm64 | aarch64) arch=aarch64 ;;
 esac
 
 triple=$arch-$os
-tar=taggr-tui-$triple.tar.gz
+tar=$name-$triple.tar.gz
 
 # Each tool named up front: a missing one would otherwise read as a failed
 # download or, worse, a checksum mismatch.
@@ -60,12 +74,20 @@ fi
 
 # The latest release is resolved to its tag once, so the version reported is
 # the one downloaded even if a release lands meanwhile.
-latest=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest") ||
-	die "cannot find the latest release of $repo"
-tag=${latest##*/}
+if [ "$name" = taggr-tui ]; then
+	latest=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest") ||
+		die "cannot find the latest release of $repo"
+	tag=${latest##*/}
+else
+	# Newest first; the first cli-v tag is the latest CLI release.
+	latest=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=100") ||
+		die "cannot list the releases of $repo"
+	tag=$(printf '%s\n' "$latest" | tr ',' '\n' |
+		sed -n 's/.*"tag_name": *"\(cli-v[^"]*\)".*/\1/p' | head -n 1)
+fi
 case $tag in
-v[0-9]*) ;;
-*) die "unexpected latest release: $latest" ;;
+"$prefix"[0-9]*) ;;
+*) die "no $name release found (got '$tag')" ;;
 esac
 base="https://github.com/$repo/releases/download/$tag"
 
@@ -79,20 +101,20 @@ curl -fsSL -o "$tmp/$tar.sha256" "$base/$tar.sha256" ||
 
 (cd "$tmp" && $sum "$tar.sha256") >/dev/null 2>&1 || die "checksum mismatch for $tar"
 
-tar -xzf "$tmp/$tar" -C "$tmp" taggr-tui || die "extract failed: $tar"
+tar -xzf "$tmp/$tar" -C "$tmp" "$name" || die "extract failed: $tar"
 
 # The binary is the authority on whether it runs here, and it is asked before
 # it replaces anything: a failure leaves an existing install as it was.
-chmod 755 "$tmp/taggr-tui"
-"$tmp/taggr-tui" --help >/dev/null ||
+chmod 755 "$tmp/$name"
+"$tmp/$name" --help >/dev/null ||
 	die "the binary does not run on this system ($(uname -s)/$(uname -m)); build from source with
-  cargo install --git https://github.com/$repo --locked"
+  cargo install --git https://github.com/$repo --locked $name"
 
 mkdir -p "$dir" || die "cannot create $dir"
-install -m 755 "$tmp/taggr-tui" "$dir/taggr-tui" || die "cannot install to $dir"
-printf 'installed taggr-tui %s to %s\n' "$tag" "$dir/taggr-tui"
+install -m 755 "$tmp/$name" "$dir/$name" || die "cannot install to $dir"
+printf 'installed %s %s to %s\n' "$name" "$tag" "$dir/$name"
 
 case ":$PATH:" in
 *":$dir:"*) ;;
-*) printf 'add %s to PATH to run it as `taggr-tui`\n' "$dir" >&2 ;;
+*) printf 'add %s to PATH to run it as `%s`\n' "$dir" "$name" >&2 ;;
 esac
