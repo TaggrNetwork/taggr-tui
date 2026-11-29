@@ -559,58 +559,6 @@ fn user(o: &mut Out, p: &Page) {
     posts(o, p);
 }
 
-fn post_actions(o: &mut Out, it: &Item) {
-    let app = o.app;
-    let id = it.post.id;
-    let mine = it.post.user == app.me();
-    let mut a: Vec<(String, Action2)> = vec![];
-    if app.user.is_some() {
-        a.push(("reply (r)".into(), act(move |app| app.reply(id))));
-        a.push(("react (+)".into(), act(move |app| app.react_menu(id))));
-        let bm = app.user.as_ref().is_some_and(|u| u.bookmarks.contains(&id));
-        a.push((
-            if bm { "unbookmark (b)" } else { "bookmark (b)" }.into(),
-            act(move |app| app.toggle_bookmark(id)),
-        ));
-        let w = it.post.watchers.contains(&app.me());
-        a.push((
-            if w { "unwatch (w)" } else { "watch (w)" }.into(),
-            act(move |app| app.toggle_watch(id)),
-        ));
-        a.push(("repost (P)".into(), act(move |app| app.repost(id))));
-        if it.post.poll().is_some() {
-            a.push(("vote (v)".into(), act(move |app| app.poll_vote(id))));
-        }
-        if mine {
-            a.push(("edit (e)".into(), act(move |app| app.edit_post(id))));
-            a.push(("pin (p)".into(), act(move |app| app.toggle_pin(id))));
-            a.push(("delete (D)".into(), act(move |app| app.delete_post(id))));
-        } else {
-            a.push(("hide (H)".into(), act(move |app| app.toggle_hide(id))));
-        }
-    }
-    if !it.post.files.is_empty() {
-        a.push((
-            "pictures (I)".into(),
-            act(move |app| app.toggle_pictures(id)),
-        ));
-    }
-    if crate::pgp::find_block(&it.post.body).is_some() {
-        let what = if app.decrypted.contains_key(&id) {
-            "hide plain text (x)"
-        } else {
-            "decrypt (x)"
-        };
-        a.push((what.into(), act(move |app| app.decrypt_post(id))));
-    }
-    a.push(("links (o)".into(), act(move |app| app.links_menu(id))));
-    a.push((
-        "info & versions (i)".into(),
-        act(move |app| app.post_info(id)),
-    ));
-    o.actions(&format!("post{id}"), a);
-}
-
 fn thread(o: &mut Out, p: &Page) {
     let app = o.app;
     for it in &p.data.parents {
@@ -636,7 +584,6 @@ fn thread(o: &mut Out, p: &Page) {
     let e = post_card(app, p, main, o.w, true);
     o.entry(e);
     post_footer(o, main);
-    post_actions(o, main);
     if !p.data.json.is_null() {
         proposal(o, &p.data.json);
     }

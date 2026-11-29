@@ -451,12 +451,16 @@ fn draw_page(f: &mut Frame, app: &mut App, area: Rect) {
     app.pages.push(page);
 }
 
-/// Keys for what is focused and selected, most useful first.
-fn hints(app: &App) -> Vec<(String, String)> {
+/// Key hints: key, then what it does.
+type Hints = Vec<(String, String)>;
+
+/// Keys for what is focused and selected, most useful first, then the
+/// general ones that always stay visible.
+fn hints(app: &App) -> (Hints, Hints) {
     use super::page::Target;
     let k = |a: &str, b: &str| (a.to_string(), b.to_string());
     if app.focus == Focus::Nav {
-        return vec![
+        let v = vec![
             k("j k", "move"),
             k("Enter", "open"),
             k("Tab", "page"),
@@ -465,6 +469,7 @@ fn hints(app: &App) -> Vec<(String, String)> {
             k("?", "help"),
             k("q", "quit"),
         ];
+        return (v, vec![]);
     }
     let signed = app.user.is_some();
     let page = app.pages.last();
@@ -478,13 +483,25 @@ fn hints(app: &App) -> Vec<(String, String)> {
                 v.push(k("Enter", "open"));
             }
             if signed {
-                v.extend([k("r", "reply"), k("+", "react"), k("b", "bookmark")]);
+                let bm = app.user.as_ref().is_some_and(|u| u.bookmarks.contains(id));
+                let w = it.is_some_and(|i| i.post.watchers.contains(&app.me()));
+                v.extend([
+                    k("r", "reply"),
+                    k("+", "react"),
+                    k("b", if bm { "unbookmark" } else { "bookmark" }),
+                ]);
                 if mine {
-                    v.extend([k("e", "edit"), k("D", "delete")]);
+                    v.push(k("e", "edit"));
                 }
                 v.push(k("P", "repost"));
                 if it.is_some_and(|i| i.post.poll().is_some()) {
                     v.push(k("v", "vote"));
+                }
+                v.push(k("w", if w { "unwatch" } else { "watch" }));
+                if mine {
+                    v.extend([k("p", "pin"), k("D", "delete")]);
+                } else {
+                    v.push(k("H", "hide"));
                 }
             }
             if it.is_some_and(|i| !i.post.files.is_empty()) {
@@ -535,8 +552,9 @@ fn hints(app: &App) -> Vec<(String, String)> {
         Some(Target::Tag(_) | Target::Page(..)) => v.push(k("Enter", "open")),
         None => {}
     }
+    let mut g = vec![];
     if let Some(t) = page.and_then(|p| p.tab_row.as_ref()) {
-        v.push(k(&format!("1-{} [ ]", t.1.len()), "tab"));
+        g.push(k(&format!("1-{} [ ]", t.1.len()), "tab"));
     }
     if page.is_some_and(|p| {
         p.entries
@@ -545,10 +563,10 @@ fn hints(app: &App) -> Vec<(String, String)> {
             .nth(1)
             .is_some()
     }) {
-        v.push(k("j k", "move"));
+        g.push(k("j k", "move"));
     }
-    v.extend([k("Esc", "back"), k("?", "help")]);
-    v
+    g.extend([k("Esc", "back"), k("?", "help")]);
+    (v, g)
 }
 
 fn draw_status(f: &mut Frame, app: &App, area: Rect) {
@@ -556,8 +574,18 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect) {
         Some((m, true, _)) => Line::styled(format!(" {m}"), Style::default().fg(Color::Red)),
         Some((m, false, _)) => Line::styled(format!(" {m}"), Style::default().fg(Color::Green)),
         None => {
+            let (mut v, g) = hints(app);
+            let w = |h: &[(String, String)]| -> usize {
+                h.iter()
+                    .map(|(k, d)| k.chars().count() + d.chars().count() + 3)
+                    .sum()
+            };
+            // Drop the least useful target keys first; the general ones stay.
+            while !v.is_empty() && 1 + w(&v) + w(&g) > area.width as usize {
+                v.pop();
+            }
             let mut spans = vec![Span::raw(" ")];
-            for (k, d) in hints(app) {
+            for (k, d) in v.into_iter().chain(g) {
                 spans.push(Span::styled(k, key_style()));
                 spans.push(Span::styled(format!(" {d}  "), dim()));
             }
