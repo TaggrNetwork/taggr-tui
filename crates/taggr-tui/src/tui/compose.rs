@@ -4,12 +4,11 @@ use super::page::Kind;
 use super::{App, Field, Form, Popup};
 use crate::api::{self, Api, Extension, Poll, PostId};
 use anyhow::{Result, anyhow, bail};
-use diff_match_patch_rs::{Compat, DiffMatchPatch, PatchInput};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+pub use taggr_core::posts::{free_files, patch, versions};
 
 #[derive(Clone)]
 pub enum What {
@@ -462,49 +461,6 @@ fn post(app: &mut App, d: Draft) {
     );
 }
 
-/// The patch the backend stores: from the new text back to the old one.
-pub fn patch(new: &str, old: &str) -> Result<String> {
-    let dmp = DiffMatchPatch::new();
-    let p = dmp
-        .patch_make(PatchInput::<Compat>::Texts(new, old))
-        .map_err(|e| anyhow!("diff: {e:?}"))?;
-    Ok(dmp.patch_to_text(&p))
-}
-
-/// All versions of a post, oldest first, the current body last.
-pub fn versions(p: &api::Post) -> Result<Vec<String>, String> {
-    let dmp = DiffMatchPatch::new();
-    let mut cur = p.body.clone();
-    let mut out = vec![cur.clone()];
-    for (_, patch) in p.patches.iter().rev() {
-        let ps = dmp
-            .patch_from_text::<Compat>(patch)
-            .map_err(|e| format!("bad patch: {e:?}"))?;
-        cur = dmp
-            .patch_apply(&ps, &cur)
-            .map_err(|e| format!("patch: {e:?}"))?
-            .0;
-        out.push(cur.clone());
-    }
-    out.reverse();
-    Ok(out)
-}
-
-/// Frees a deleted post's pictures in their buckets (best effort).
-pub async fn free_files(api: &Arc<Api>, files: &BTreeMap<String, (u64, u64)>) {
-    let mut by: BTreeMap<String, Vec<(u64, u64)>> = BTreeMap::new();
-    for (k, seg) in files {
-        if let Some((_, b)) = k.split_once('@') {
-            by.entry(b.to_string()).or_default().push(*seg);
-        }
-    }
-    for (b, segs) in by {
-        if let Ok(p) = candid::Principal::from_text(&b) {
-            let _ = api.bucket_free(&p, segs).await;
-        }
-    }
-}
-
 /// A realm logo: the picture at `path`, shrunk to a PNG of at most `max` base64 bytes.
 pub fn logo(path: &str, max: usize) -> Result<String, String> {
     let p = super::actions::shellexpand(path);
@@ -581,21 +537,6 @@ mod tests {
         );
         assert_eq!(q(None), ("> a\n>\n> b\n\n".into(), false));
         assert_eq!(quote("  ", None), (String::new(), false));
-    }
-
-    #[test]
-    fn versions_roundtrip() {
-        let old = "hello world";
-        let new = "hello brave new world";
-        let p = api::Post {
-            body: new.into(),
-            patches: vec![(0, patch(new, old).unwrap())],
-            ..Default::default()
-        };
-        assert_eq!(
-            versions(&p).unwrap(),
-            vec![old.to_string(), new.to_string()]
-        );
     }
 
     #[test]

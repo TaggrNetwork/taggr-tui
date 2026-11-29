@@ -1,12 +1,12 @@
 # AGENTS.md
 
 Guidance for coding agents working on this repository. User-facing documentation is the
-built-in help, `src/guide.txt` (`taggr-tui --help`); keep it consistent with behaviour.
+built-in help, `crates/taggr-tui/src/guide.txt` (`taggr-tui --help`); keep it consistent with behaviour.
 
 ## What this is
 
 `taggr-tui`: a terminal client for [Taggr](../taggr) in Rust (edition 2024), a sibling of
-`../mailbox` and `../organiser` with the same look and conventions. One binary, a ratatui TUI.
+`../mailbox` and `../organiser` with the same look and conventions. A ratatui TUI.
 It talks to the Taggr canister on the Internet Computer through `ic-agent` and aims to cover
 everything the web app (`../taggr/src/frontend/src`) does that a delegated session may do.
 
@@ -61,24 +61,28 @@ On this machine `tmux` may be a shell alias; call `/usr/bin/tmux`. For a local r
 
 ## Layout
 
+A Cargo workspace: `crates/taggr-core` (library, never released) holds what the clients
+share; `crates/taggr-tui` is the TUI.
+
 | File | Responsibility |
 |---|---|
-| `src/main.rs` | entry point: `--help` prints `guide.txt`, otherwise loads config and runs the TUI |
-| `src/guide.txt` | the help text: sign-in, config reference, keys, post format |
-| `src/config.rs` | `config.toml` (`TAGGR_TUI_CONFIG` overrides), session key and cache paths |
-| `src/identity.rs` | random session key, key file (0600), delegation domain and sign-in link |
-| `src/ic.rs` | `ic-agent` wrapper: Taggr's raw JSON methods, Candid calls |
-| `src/api.rs` | typed models and one method per canister/ledger call |
-| `src/pgp.rs` | PGP via the user's `gpg`: armored blocks in posts, decrypt, encrypt |
-| `src/markdown.rs` | Markdown → styled lines; `@user #tag $TOKEN /REALM`, `/blob/` pictures, cut |
-| `src/tui/mod.rs` | `App`: background calls, sidebar, page stack, popups, sign-in polling, event loop |
-| `src/tui/page.rs` | `Page`, `Kind`, `Target`, entries and selection; what each page loads |
-| `src/tui/view.rs` | how each page kind turns into entries |
-| `src/tui/actions.rs` | keys on pages and every action/form (react, wallet, settings, realms…) |
-| `src/tui/compose.rs` | posts in $EDITOR: templates, headers, picture upload, edit patches, versions |
-| `src/tui/form.rs` | form popups (text, yes/no, choice, long text via $EDITOR) |
-| `src/tui/images.rs` | picture fetching, disk cache, graphics protocol choice |
-| `src/tui/draw.rs` | all rendering; theme in `page.rs` constants |
+| `crates/taggr-tui/src/main.rs` | entry point: `--help` prints `guide.txt`, otherwise loads config and runs the TUI |
+| `crates/taggr-tui/src/guide.txt` | the help text: sign-in, config reference, keys, post format |
+| `crates/taggr-tui/src/config.rs` | `config.toml` (`TAGGR_TUI_CONFIG` overrides), session key and cache paths |
+| `crates/taggr-core/src/identity.rs` | random session key, key file (0600), delegation domain and sign-in link |
+| `crates/taggr-core/src/ic.rs` | `ic-agent` wrapper: Taggr's raw JSON methods, Candid calls |
+| `crates/taggr-core/src/api.rs` | typed models and one method per canister/ledger call |
+| `crates/taggr-core/src/posts.rs` | edit patches (diff-match-patch), versions, freeing pictures |
+| `crates/taggr-tui/src/pgp.rs` | PGP via the user's `gpg`: armored blocks in posts, decrypt, encrypt |
+| `crates/taggr-tui/src/markdown.rs` | Markdown → styled lines; `@user #tag $TOKEN /REALM`, `/blob/` pictures, cut |
+| `crates/taggr-tui/src/tui/mod.rs` | `App`: background calls, sidebar, page stack, popups, sign-in polling, event loop |
+| `crates/taggr-tui/src/tui/page.rs` | `Page`, `Kind`, `Target`, entries and selection; what each page loads |
+| `crates/taggr-tui/src/tui/view.rs` | how each page kind turns into entries |
+| `crates/taggr-tui/src/tui/actions.rs` | keys on pages and every action/form (react, wallet, settings, realms…) |
+| `crates/taggr-tui/src/tui/compose.rs` | posts in $EDITOR: templates, headers, picture upload |
+| `crates/taggr-tui/src/tui/form.rs` | form popups (text, yes/no, choice, long text via $EDITOR) |
+| `crates/taggr-tui/src/tui/images.rs` | picture fetching, disk cache, graphics protocol choice |
+| `crates/taggr-tui/src/tui/draw.rs` | all rendering; theme in `page.rs` constants |
 | `nix/`, `flake.nix` | package, Home Manager module (`programs.taggr-tui.settings` → config.toml) |
 
 ## Model

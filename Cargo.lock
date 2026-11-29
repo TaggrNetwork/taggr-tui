@@ -4208,16 +4208,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "taggr-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "candid",
+ "diff-match-patch-rs",
+ "hex",
+ "ic-agent",
+ "serde",
+ "serde_bytes",
+ "serde_json",
+]
+
+[[package]]
 name = "taggr-tui"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "anyhow",
  "candid",
  "chrono",
- "diff-match-patch-rs",
  "dirs",
  "hex",
- "ic-agent",
  "image",
  "notify-rust",
  "pulldown-cmark",
@@ -4225,9 +4237,9 @@ dependencies = [
  "ratatui-image",
  "reqwest",
  "serde",
- "serde_bytes",
  "serde_json",
  "sha2 0.11.0",
+ "taggr-core",
  "tokio",
  "toml",
 ]
