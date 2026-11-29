@@ -121,6 +121,23 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     if app.popup.is_some() {
         draw_popup(f, app, area);
     }
+    hyperlinks(f.buffer_mut());
+}
+
+/// Wraps each cell of a web link (see `markdown::link_style`) in an OSC 8 hyperlink to its
+/// whole URL, so clicking any part of a wrapped link opens all of it. Terminals without
+/// OSC 8 ignore it. Runs last: the selection reads plain cells.
+fn hyperlinks(buf: &mut Buffer) {
+    let one = ratatui::buffer::CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN);
+    for cell in buf.content.iter_mut() {
+        let Some(url) = crate::markdown::link_url(cell.underline_color) else {
+            continue;
+        };
+        let sym = format!("\x1b]8;;{url}\x1b\\{}\x1b]8;;\x1b\\", cell.symbol());
+        cell.set_symbol(&sym);
+        cell.underline_color = Color::Reset;
+        cell.set_diff_option(one);
+    }
 }
 
 /// Highlight the mouse selection and keep its text in `App::selected_text`: the cells
@@ -890,4 +907,24 @@ fn draw_help(f: &mut Frame, area: Rect) {
     let r = centered(area, 92, lines.len() as u16 + 2);
     f.render_widget(Clear, r);
     f.render_widget(Paragraph::new(lines).block(popup_block("Keys")), r);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn link_cells_become_hyperlinks() {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 6, 1));
+        let st = crate::markdown::link_style(Style::default(), "https://x.org/long");
+        buf.set_string(0, 0, "ab", Style::default());
+        buf.set_string(2, 0, "x.", st);
+        hyperlinks(&mut buf);
+        assert_eq!(buf[(0, 0)].symbol(), "a");
+        assert_eq!(
+            buf[(2, 0)].symbol(),
+            "\x1b]8;;https://x.org/long\x1b\\x\x1b]8;;\x1b\\"
+        );
+        assert_eq!(buf[(2, 0)].underline_color, Color::Reset);
+    }
 }

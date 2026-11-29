@@ -1149,7 +1149,7 @@ fn sign_in(o: &mut Out, p: &Page) {
         o.text(Line::styled("preparing the link…", dim()));
         return;
     }
-    o.kv("Link", p.data.text.clone());
+    o.md(&format!("<{}>", p.data.text));
     let url = p.data.text.clone();
     let url2 = url.clone();
     o.button("Open in the browser", "", move |app: &mut App| {

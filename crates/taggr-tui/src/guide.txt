@@ -68,6 +68,9 @@ KEYS
                          selects text in the page and copies it to the clipboard
                          on release (OSC 52; in tmux needs `set -g set-clipboard
                          on`); Shift+drag is the terminal's own selection
+  links                  web links are terminal hyperlinks (OSC 8): clicking any
+                         part opens the whole link, also when it wraps (in tmux
+                         needs `set -as terminal-features ",*:hyperlinks"`)
 
   On a post:
   r                      reply

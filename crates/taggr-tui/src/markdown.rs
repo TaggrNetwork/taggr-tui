@@ -42,6 +42,37 @@ pub struct Rendered {
 }
 
 pub const LINK: Color = Color::Blue;
+
+thread_local! {
+    /// Web links on screen, by index: a link span's underline colour is `Rgb` of its index
+    /// (`link_style`), and `draw` turns those cells into OSC 8 hyperlinks, so a link that
+    /// wraps is still one click target.
+    static URLS: std::cell::RefCell<(Vec<String>, std::collections::HashMap<String, u32>)> =
+        Default::default();
+}
+
+/// `base` as a link; web URLs (http, https) also become terminal hyperlinks.
+pub fn link_style(base: Style, url: &str) -> Style {
+    let st = base.fg(LINK).add_modifier(Modifier::UNDERLINED);
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return st;
+    }
+    let id = URLS.with(|u| {
+        let (list, ids) = &mut *u.borrow_mut();
+        *ids.entry(url.to_string()).or_insert_with(|| {
+            list.push(url.to_string());
+            list.len() as u32 - 1
+        })
+    });
+    st.underline_color(Color::Rgb((id >> 16) as u8, (id >> 8) as u8, id as u8))
+}
+
+/// The URL a cell's underline colour stands for (see `link_style`).
+pub fn link_url(c: Color) -> Option<String> {
+    let Color::Rgb(r, g, b) = c else { return None };
+    let id = (r as usize) << 16 | (g as usize) << 8 | b as usize;
+    URLS.with(|u| u.borrow().0.get(id).cloned())
+}
 pub const TOKEN: Color = Color::Cyan;
 pub const CODE: Color = Color::Yellow;
 
@@ -87,6 +118,25 @@ fn tokens(text: &str, base: Style, links: &mut Vec<Link>) -> Vec<Span<'static>> 
             let p = chars[i - 1].1;
             p.is_whitespace() || p == '('
         };
+        // a bare web URL, up to whitespace, without trailing punctuation
+        let rest = &text[pos..];
+        if prev_ok && (rest.starts_with("https://") || rest.starts_with("http://")) {
+            let mut end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            end = rest[..end]
+                .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '\'', '"'])
+                .len();
+            if pos > last {
+                out.push(Span::styled(text[last..pos].to_string(), base));
+            }
+            let url = &rest[..end];
+            links.push(Link::Url(url.to_string()));
+            out.push(Span::styled(url.to_string(), link_style(base, url)));
+            last = pos + end;
+            while i < chars.len() && chars[i].0 < last {
+                i += 1;
+            }
+            continue;
+        }
         let starts = matches!(c, '/' | '#' | '@')
             || (c == '$' && chars.get(i + 1).is_some_and(|(_, n)| n.is_alphabetic()));
         if prev_ok && starts {
@@ -484,7 +534,7 @@ pub fn render(md: &str, w: usize) -> Rendered {
                 Tag::Link { dest_url, .. } => {
                     r.out.links.push(parse_href(&dest_url));
                     r.link = Some(dest_url.to_string());
-                    r.push_style(|s| s.fg(LINK).add_modifier(Modifier::UNDERLINED));
+                    r.push_style(|s| link_style(s, &dest_url));
                 }
                 Tag::Image { dest_url, .. } => {
                     let id = dest_url.strip_prefix("/blob/").unwrap_or(&dest_url).to_string();
@@ -656,6 +706,20 @@ pub fn first_line(md: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bare_urls_become_one_link() {
+        let mut links = vec![];
+        let sp = tokens("see https://x.org/a/b?c=1, ok", Style::default(), &mut links);
+        let texts: Vec<&str> = sp.iter().map(|s| s.content.as_ref()).collect();
+        assert_eq!(texts, vec!["see ", "https://x.org/a/b?c=1", ", ok"]);
+        assert_eq!(links, vec![Link::Url("https://x.org/a/b?c=1".into())]);
+        let c = sp[1].style.underline_color.unwrap();
+        assert_eq!(link_url(c).as_deref(), Some("https://x.org/a/b?c=1"));
+        // the same URL keeps its index; in-app links get no hyperlink
+        assert_eq!(link_style(Style::default(), "https://x.org/a/b?c=1").underline_color, Some(c));
+        assert_eq!(link_style(Style::default(), "#/post/1").underline_color, None);
+    }
 
     fn text(r: &Rendered) -> Vec<String> {
         r.blocks
