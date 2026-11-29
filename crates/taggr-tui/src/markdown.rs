@@ -710,15 +710,25 @@ mod tests {
     #[test]
     fn bare_urls_become_one_link() {
         let mut links = vec![];
-        let sp = tokens("see https://x.org/a/b?c=1, ok", Style::default(), &mut links);
+        let sp = tokens(
+            "see https://x.org/a/b?c=1, ok",
+            Style::default(),
+            &mut links,
+        );
         let texts: Vec<&str> = sp.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(texts, vec!["see ", "https://x.org/a/b?c=1", ", ok"]);
         assert_eq!(links, vec![Link::Url("https://x.org/a/b?c=1".into())]);
         let c = sp[1].style.underline_color.unwrap();
         assert_eq!(link_url(c).as_deref(), Some("https://x.org/a/b?c=1"));
         // the same URL keeps its index; in-app links get no hyperlink
-        assert_eq!(link_style(Style::default(), "https://x.org/a/b?c=1").underline_color, Some(c));
-        assert_eq!(link_style(Style::default(), "#/post/1").underline_color, None);
+        assert_eq!(
+            link_style(Style::default(), "https://x.org/a/b?c=1").underline_color,
+            Some(c)
+        );
+        assert_eq!(
+            link_style(Style::default(), "#/post/1").underline_color,
+            None
+        );
     }
 
     fn text(r: &Rendered) -> Vec<String> {
