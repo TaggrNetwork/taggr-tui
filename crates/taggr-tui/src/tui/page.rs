@@ -415,7 +415,7 @@ pub fn accent() -> Style {
 }
 pub fn key_style() -> Style {
     Style::default()
-        .fg(Color::Magenta)
+        .fg(Color::Blue)
         .add_modifier(Modifier::BOLD)
 }
 
