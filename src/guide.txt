@@ -4,14 +4,22 @@ USAGE
   taggr-tui            start the TUI
   taggr-tui --help     this text
 
-  Browsing works without signing in. To post, react and use the wallet, sign in
-  from the sidebar (Sign in) with the seed phrase you use on the web app's
-  "Seed Phrase" sign-in. The derived key (not the phrase) is kept in
-  ~/.local/share/taggr-tui/identity (mode 0600; TAGGR_TUI_IDENTITY overrides).
-  Sign out deletes it. Internet Identity accounts can't sign in here.
+  Browsing works without signing in. To post and react, choose Sign in in the
+  sidebar: taggr-tui makes a session key and shows a link to the web app. Open
+  it in a browser where you are signed in to Taggr (any sign-in method) and
+  choose Authorise; taggr-tui notices within seconds. The session acts as your
+  account for 4 weeks, then Sign in shows a new link. Taggr can't revoke it
+  early; Sign out deletes the key, which makes it useless.
+  The key is kept in ~/.local/share/taggr-tui/session (mode 0600;
+  TAGGR_TUI_SESSION overrides). Only authorise links taggr-tui showed you.
 
-  A new seed phrase is a new principal: the Welcome page shows it and lets you
-  join with an invite code or pay for credits with ICP.
+  New accounts are created in the web app. Taggr doesn't let a session do what
+  only the account's own key may: tips, sending ICP or tokens, proposals and
+  voting on them, storage canister management, account suspension, principal
+  changes. Use the web app for those.
+
+  The identity file of older versions (~/.local/share/taggr-tui/identity, a
+  seed-phrase key) is no longer used and can be deleted.
 
 INSTALL
   curl -fsSL https://raw.githubusercontent.com/TaggrNetwork/taggr-tui/main/install.sh | sh
@@ -64,14 +72,13 @@ KEYS
   r                      reply
   +                      react (1-0 pick; cost and reward shown)
   b  w  H  p             bookmark · watch · hide · pin to your profile
-  t  P  v                tip · repost · vote in the poll
+  P  v                   repost · vote in the poll
   e  D                   edit · delete (your posts; delete shows the cost)
   i                      info: reactions by user, tips, versions
   I                      show / hide the post's pictures (collapsed by default)
   x                      decrypt the post's PGP message / hide it again
   o  O                   links in the post · open the post in the browser
   m                      move out of its realm (realm controllers)
-  A Z X                  proposal: accept · reject · cancel (yours)
 
   On a user (profile, or a selected @user):
   f M B                  follow · mute · block
@@ -83,7 +90,6 @@ KEYS
           J join/leave
   Tag feed: f follow the feed · M mute the tag
   Inbox: Enter open · d dismiss · D clear all · w unwatch the post
-  Proposals: n new proposal
   Settings: x removes a muted/blocked entry
   Forms: Tab/↑↓ move · Space/←→ toggle · Enter next (last: submit) ·
          Ctrl-S submit · Esc cancel · Enter on a multi-line field opens $EDITOR
@@ -104,7 +110,9 @@ WRITING POSTS
   left out otherwise; y then warns once before posting that unencrypted. Four newlines split a post
   into teaser and rest.
   Pictures: ![alt](~/path/to/picture.png) uploads the file to your storage
-  canister (Settings → Storage) when posting, shrunk to the size limit.
+  canister when posting, shrunk to the size limit. The canister is created in
+  the web app, and the session can write to it when it was authorised after
+  that.
 
   After the editor closes: y post · e edit again · x encrypt · Esc keep the
   draft for later · D discard. Unchanged drafts are discarded. Drafts live in
@@ -133,12 +141,12 @@ PGP
 
 PAGES
   Feeds (Home, New, Hot, Bookmarks, tag feeds), realms, profiles and
-  journals, threads with all comments, inbox, wallet (ICP, credits, tokens,
-  ICRC tokens, transactions), invites, settings (profile, noise filter, muted
-  and blocked lists, storage canister, account suspension, principal change),
-  search, proposals, tokens (holders, auction, transactions), dashboard,
-  distribution, domains, links and the white paper.
+  journals, threads with all comments, inbox, wallet (balances, minting
+  credits, withdrawing rewards, ICRC tokens, transactions), invites, settings
+  (profile, noise filter, muted and blocked lists), search, proposals (read
+  only), tokens (holders, auction, transactions), dashboard, distribution,
+  domains, links and the white paper. Minting credits and auction bids are paid
+  from your own wallet: the TUI shows where to send the ICP.
 
-  Not available: Internet Identity sign-in, linking a cold wallet (needs the
-  Plug extension), the Ethereum bridge, recovery, appearance settings of the
-  web app.
+  Not available: what a session may not do (see above), the Ethereum bridge,
+  recovery, appearance settings of the web app.

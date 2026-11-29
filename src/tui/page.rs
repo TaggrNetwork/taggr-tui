@@ -35,7 +35,7 @@ pub enum Kind {
     Wallet,
     Invites,
     Settings,
-    Welcome,
+    SignIn,
     Search(String),
     Proposals,
     Tokens,
@@ -1617,34 +1617,39 @@ impl App {
                     })
                     .unwrap_or_default();
                 self.want_names(ids);
-                self.bg(
-                    move |api| async move {
-                        // the bucket may be new: ask for it rather than trusting the cached user
-                        let bucket = api.user(None).await.ok().flatten().and_then(|u| u.bucket);
-                        let pending = api.principal_change_target().await.ok().flatten();
-                        let status = match bucket {
-                            Some(b) => crate::storage::status(&api, &b).await.ok(),
-                            None => None,
-                        };
-                        Ok((pending, status))
-                    },
-                    move |app, (pending, status): (Option<String>, Option<Value>)| {
-                        let Some(i) = check(app) else { return };
-                        let p = &mut app.pages[i];
-                        p.data.text = pending.unwrap_or_default();
-                        p.data.json = status.unwrap_or_default();
-                        p.loading = false;
-                        p.data.loaded = true;
-                        p.dirty();
-                    },
-                );
-            }
-            Kind::Welcome => {
                 if let Some(p) = self.page() {
                     p.loading = false;
                     p.data.loaded = true;
                     p.dirty();
                 }
+            }
+            Kind::SignIn => {
+                let (canister, local, domain) = (
+                    self.cfg.canister.clone(),
+                    self.cfg.local_host(),
+                    self.cfg.domain.clone(),
+                );
+                let me = self.principal.clone();
+                self.bg(
+                    move |api| async move {
+                        let listed = api.domains().await?;
+                        let d = crate::identity::delegation_domain(&domain, listed.keys());
+                        Ok(crate::identity::delegate_url(
+                            &canister,
+                            local.as_deref(),
+                            &d,
+                            &me,
+                        ))
+                    },
+                    move |app, url: String| {
+                        let Some(i) = check(app) else { return };
+                        let p = &mut app.pages[i];
+                        p.data.text = url;
+                        p.loading = false;
+                        p.data.loaded = true;
+                        p.dirty();
+                    },
+                );
             }
             Kind::Tokens => {
                 self.bg(

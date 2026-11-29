@@ -125,22 +125,14 @@ pub fn build(app: &App, p: &Page, w: usize) -> Built {
                 ],
                 p.tab,
             );
-            if app.user.is_some() {
-                o.actions(
-                    "prop",
-                    vec![(
-                        "new proposal (n)".into(),
-                        act(|app| app.new_proposal_menu()),
-                    )],
-                );
-            }
+            o.note("Creating and voting on proposals needs the web app.");
             o.rule();
             posts(o, p)
         }
         Kind::Wallet => wallet(o, p),
         Kind::Invites => invites(o, p),
         Kind::Settings => settings(o, p),
-        Kind::Welcome => welcome(o, p),
+        Kind::SignIn => sign_in(o, p),
         Kind::Tokens => tokens(o, p),
         Kind::Transactions(owner, _) => {
             o.heading(&if owner.is_empty() {
@@ -594,7 +586,6 @@ fn post_actions(o: &mut Out, it: &Item) {
             a.push(("pin (p)".into(), act(move |app| app.toggle_pin(id))));
             a.push(("delete (D)".into(), act(move |app| app.delete_post(id))));
         } else {
-            a.push(("tip (t)".into(), act(move |app| app.tip_form(id))));
             a.push(("hide (H)".into(), act(move |app| app.toggle_hide(id))));
         }
     }
@@ -750,16 +741,8 @@ fn proposal(o: &mut Out, pr: &Value) {
     );
     o.users("yes", "✓ accepted by", &yes_ids, 3);
     o.users("no", "✗ rejected by", &no_ids, 3);
-    if status == "Open" && app.user.is_some() {
-        let mut a: Vec<(String, Action2)> = vec![];
-        if !voted {
-            a.push(("accept (A)".into(), act(|app| app.vote_proposal(true))));
-            a.push(("reject (Z)".into(), act(|app| app.vote_proposal(false))));
-        }
-        if pr["proposer"].as_u64() == Some(app.me()) {
-            a.push(("cancel (X)".into(), act(|app| app.cancel_proposal())));
-        }
-        o.actions("proposal", a);
+    if status == "Open" && app.user.is_some() && !voted {
+        o.note("Voting needs the web app: Taggr doesn't accept votes from delegated sessions.");
     }
 }
 
@@ -941,11 +924,9 @@ fn wallet(o: &mut Out, p: &Page) {
     }
     o.actions(
         "icp",
-        vec![
-            ("send ICP".into(), act(|app| app.send_icp_form())),
-            ("withdraw rewards".into(), act(|app| app.withdraw_rewards())),
-        ],
+        vec![("withdraw rewards".into(), act(|app| app.withdraw_rewards()))],
     );
+    o.note("Sending ICP and tokens needs the web app.");
     o.heading("Credits");
     o.kv("Available", isep(u.cycles));
     o.actions(
@@ -958,17 +939,9 @@ fn wallet(o: &mut Out, p: &Page) {
         o.kv("Cold wallet", format!("{} ({c})", tok(app, u.cold_balance)));
     }
     let principal = u.principal.clone();
-    let mut a: Vec<(String, Action2)> = vec![
-        (
-            "send tokens".into(),
-            act(|app| {
-                let sym = app.backend.token_symbol.clone();
-                let (dec, fee) = (app.backend.token_decimals, app.backend.transaction_fee);
-                let c = app.cfg.canister.clone();
-                app.send_tokens_form(c, sym, dec, fee);
-            }),
-        ),
-        (
+    o.actions(
+        "tokens",
+        vec![(
             "transactions".into(),
             act(move |app| {
                 app.push(
@@ -976,26 +949,16 @@ fn wallet(o: &mut Out, p: &Page) {
                     "My transactions",
                 )
             }),
-        ),
-    ];
-    if u.cold_wallet.is_some() {
-        a.push((
-            "unlink cold wallet".into(),
-            act(|app| app.unlink_cold_wallet()),
-        ));
-    }
-    o.actions("tokens", a);
-    if u.cold_wallet.is_none() {
-        o.note("Linking a cold wallet needs the Plug browser extension: use the web app.");
-    }
+        )],
+    );
     if u.settings.get("icrcWallet").is_some_and(|s| s == "true") {
         o.heading("ICRC tokens");
         let rows = p
             .data
             .tokens
             .iter()
-            .map(|(c, sym, d, fee, bal)| {
-                let (c2, sym2, d2, fee2, c3) = (c.clone(), sym.clone(), *d, *fee, c.clone());
+            .map(|(c, sym, d, _, bal)| {
+                let (sym2, c3) = (sym.clone(), c.clone());
                 (
                     format!("tok:{c}"),
                     vec![
@@ -1004,10 +967,9 @@ fn wallet(o: &mut Out, p: &Page) {
                         (c.clone(), dim()),
                     ],
                     Some(run(move |app: &mut App| {
-                        let (c2, sym2, c3) = (c2.clone(), sym2.clone(), c3.clone());
+                        let c3 = c3.clone();
                         app.popup = Some(super::Popup::Menu(
                             super::Menu::new(sym2.clone())
-                                .add("Send", move |app| app.send_tokens_form(c2, sym2, d2, fee2))
                                 .add("Remove from wallet", move |app| app.remove_wallet_token(c3)),
                         ))
                     })),
@@ -1085,7 +1047,7 @@ fn invites(o: &mut Out, p: &Page) {
     ));
 }
 
-fn settings(o: &mut Out, p: &Page) {
+fn settings(o: &mut Out, _p: &Page) {
     let app = o.app;
     let Some(u) = &app.user else { return };
     o.heading("Profile");
@@ -1172,107 +1134,32 @@ fn settings(o: &mut Out, p: &Page) {
     }
     o.heading("Storage");
     match &u.bucket {
-        Some(b) => {
-            o.kv("Storage canister", b.clone());
-            let s = &p.data.json;
-            let mut a: Vec<(String, Action2)> =
-                vec![("top up".into(), act(|app| app.top_up_form()))];
-            if !s.is_null() {
-                o.kv("Status", s["status"].as_str().unwrap_or("?").to_string());
-                o.kv("Cycles", sep(s["cycles"].as_u64().unwrap_or(0)));
-                o.kv(
-                    "Memory",
-                    format!("{} MB", s["memory"].as_u64().unwrap_or(0) / 1_000_000),
-                );
-                if let Some(d) = s["days"].as_u64() {
-                    o.kv("Runs for", format!("~{d} days"));
-                }
-                if let Some(c) = s["controllers"].as_array() {
-                    o.kv(
-                        "Controllers",
-                        c.iter()
-                            .filter_map(|v| v.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                    );
-                }
-                if s["stale"].as_bool() == Some(true) {
-                    o.text(Line::styled(
-                        "The storage code is outdated.",
-                        Style::default().fg(WARN),
-                    ));
-                    a.push(("upgrade storage".into(), act(|app| app.upgrade_bucket())));
-                }
-                let bh = s["controllers"].as_array().is_some_and(|c| {
-                    c.iter()
-                        .any(|v| v.as_str() == Some(crate::storage::BLACKHOLE))
-                });
-                if !bh {
-                    a.push((
-                        "add blackhole controller".into(),
-                        act(|app| app.add_blackhole()),
-                    ));
-                }
-            }
-            o.actions("storage", a);
-        }
-        None => {
-            o.note("Pictures are stored in your own storage canister (a “bucket”), paid with ICP from your wallet.");
-            o.actions(
-                "storage",
-                vec![("create storage".into(), act(|app| app.create_bucket_form()))],
-            );
-        }
+        Some(b) => o.kv("Storage canister", b.clone()),
+        None => o.note("Pictures are stored in your own storage canister (a “bucket”); create one in the web app."),
     }
-    o.heading("Account");
-    o.note("Suspending encrypts all your posts with a password; reactivating decrypts them.");
-    if !p.data.text.is_empty() {
-        o.note(&format!(
-            "Principal change requested: sign in with {} to confirm it.",
-            p.data.text
-        ));
-    }
-    o.actions(
-        "account",
-        vec![
-            (
-                if u.deactivated {
-                    "activate"
-                } else {
-                    "deactivate"
-                }
-                .into(),
-                act(|app| app.crypt_form()),
-            ),
-            (
-                "change principal".into(),
-                act(|app| app.principal_change_form()),
-            ),
-        ],
-    );
+    o.note("Managing storage, suspending the account and changing the principal need the web app.");
 }
 
-fn welcome(o: &mut Out, _p: &Page) {
+fn sign_in(o: &mut Out, p: &Page) {
     let app = o.app;
-    o.heading("New user detected");
-    o.kv("Your principal", app.principal.clone());
-    o.note("This principal has no account yet. Join with an invite code, or pay for credits with ICP, then pick a name.");
-    o.button("Join with an invite", "", |app: &mut App| {
-        app.join_form(String::new())
+    o.heading("Sign in");
+    o.note("Open the link below in a browser where you are signed in to Taggr and choose Authorise. This terminal then acts as your account for 4 weeks; sign in again after that.");
+    o.kv("Session principal", app.principal.clone());
+    if p.data.text.is_empty() {
+        o.text(Line::styled("preparing the link…", dim()));
+        return;
+    }
+    o.kv("Link", p.data.text.clone());
+    let url = p.data.text.clone();
+    let url2 = url.clone();
+    o.button("Open in the browser", "", move |app: &mut App| {
+        app.open_url(&url)
     });
-    o.button(
-        "Mint credits with ICP",
-        "shows where to send ICP",
-        |app: &mut App| app.welcome_mint(),
-    );
-    o.button("Register (after paying)", "", |app: &mut App| {
-        app.join_form(String::new())
+    o.button("Copy the link", "", move |app: &mut App| {
+        app.copy_text(&url2)
     });
-    o.button(
-        "Confirm principal change",
-        "if you requested one from your old principal",
-        |app: &mut App| app.confirm_principal_change(),
-    );
+    o.text(Line::styled("waiting for the authorisation…", dim()));
+    o.note("Only authorise a link you opened from this screen: whoever holds the session key acts as you until it expires.");
 }
 
 fn tokens(o: &mut Out, p: &Page) {

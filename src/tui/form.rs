@@ -7,7 +7,6 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub enum FieldKind {
     Text,
-    Secret,
     /// Multi-line text, edited in $EDITOR (Enter).
     Long,
     Bool,
@@ -35,9 +34,6 @@ impl Field {
     pub fn text(label: &str, value: &str) -> Field {
         Field::new(label, value, FieldKind::Text)
     }
-    pub fn secret(label: &str, value: &str) -> Field {
-        Field::new(label, value, FieldKind::Secret)
-    }
     pub fn long(label: &str, value: &str) -> Field {
         Field::new(label, value, FieldKind::Long)
     }
@@ -63,7 +59,6 @@ impl Field {
     /// What the field shows.
     pub fn shown(&self) -> String {
         match &self.kind {
-            FieldKind::Secret => "•".repeat(self.value.chars().count()),
             FieldKind::Bool => if self.value == "true" {
                 "[x] yes"
             } else {

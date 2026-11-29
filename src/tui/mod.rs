@@ -31,6 +31,8 @@ use std::time::{Duration, Instant};
 const STATUS: Duration = Duration::from_secs(5);
 /// How often the signed-in user (inbox, balances) is reloaded.
 const RELOAD_USER: Duration = Duration::from_secs(60);
+/// How often the sign-in page checks whether the browser authorised the session.
+const SIGN_IN_POLL: Duration = Duration::from_secs(3);
 /// How often the shown page is reloaded.
 const RELOAD_PAGE: Duration = Duration::from_secs(180);
 
@@ -229,7 +231,7 @@ impl App {
         if self.principal.is_empty() {
             self.error("sign in first (sidebar: Sign in)");
         } else {
-            self.error("this principal has no account yet (sidebar: Welcome)");
+            self.error("not authorised yet (sidebar: Sign in)");
         }
         false
     }
@@ -332,11 +334,20 @@ impl App {
                 if let Some(p) = app.pages.last_mut() {
                     p.dirty();
                 }
-                if first {
+                let signing_in = app.pages.last().is_some_and(|p| p.kind == Kind::SignIn);
+                if first && signing_in {
+                    let name = app
+                        .user
+                        .as_ref()
+                        .map(|u| u.name.clone())
+                        .unwrap_or_default();
+                    app.info(format!("signed in as @{name}"));
+                    app.open_root(Kind::Home, "Home");
+                } else if first {
                     app.reload();
                 } else if unregistered && app.pages.len() == 1 {
-                    // a stored key without an account: start where it can register
-                    app.open_root(Kind::Welcome, "Welcome");
+                    // a stored key that is not (or no longer) authorised
+                    app.open_root(Kind::SignIn, "Sign in");
                 }
             },
         );
@@ -406,7 +417,7 @@ impl App {
             }
             None if !self.principal.is_empty() => {
                 n.push(Nav::Header("Me"));
-                n.push(Nav::Go(Kind::Welcome, "Welcome".into()));
+                n.push(Nav::Go(Kind::SignIn, "Sign in".into()));
                 n.push(Nav::Spacer);
             }
             None => {}
@@ -471,10 +482,10 @@ impl App {
                 self.open_root(k, &label);
                 self.focus = Focus::Page;
             }
-            Some(Nav::SignIn) => self.sign_in_form(),
+            Some(Nav::SignIn) => self.sign_in(),
             Some(Nav::SignOut) => {
                 self.popup = Some(Popup::Confirm(
-                    "Sign out? The stored key is deleted; you need the seed phrase to sign in again.".into(),
+                    "Sign out? The session key is deleted, so its authorisation can't be used any more; signing in again needs a new one.".into(),
                     Some(Box::new(|app: &mut App| app.sign_out())),
                 ));
             }
@@ -544,14 +555,19 @@ impl App {
     }
 
     pub fn open_url(&mut self, u: &str) {
-        let r = std::process::Command::new("xdg-open")
+        let opener = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        let r = std::process::Command::new(opener)
             .arg(u)
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn();
         match r {
             Ok(_) => self.info(format!("opened {u}")),
-            Err(e) => self.error(format!("xdg-open: {e}")),
+            Err(e) => self.error(format!("{opener}: {e}")),
         }
     }
 
@@ -575,40 +591,25 @@ impl App {
 
     // ---- sign in -----------------------------------------------------------------
 
-    fn sign_in_form(&mut self) {
-        let f = Form::new("Sign in with seed phrase", "sign in")
-            .note("The seed phrase is the one used on the web (Seed Phrase sign-in). A new phrase creates a new principal; register it under Welcome. Only the derived key is stored, in a 0600 file.")
-            .field(Field::secret("Seed phrase", ""))
-            .on_submit(|app, v| {
-                let phrase = v[0].clone();
-                if phrase.is_empty() {
-                    return Err("enter a seed phrase".into());
-                }
-                app.sign_in(&phrase);
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
-    fn sign_in(&mut self, phrase: &str) {
-        self.info("deriving key…");
-        let seed = identity::derive_seed(phrase);
+    /// Make (or reuse) the session key, switch to it and show the authorisation link.
+    fn sign_in(&mut self) {
+        let id = match identity::load_or_create(&config::session_file()) {
+            Ok(id) => id,
+            Err(e) => return self.error(format!("session key: {e:#}")),
+        };
+        let principal = identity::principal_of(&id);
+        if principal == self.principal {
+            return self.open_root(Kind::SignIn, "Sign in");
+        }
         let cfg = self.cfg.clone();
         let tx = self.tx.clone();
         self.busy += 1;
         self.rt.spawn(async move {
-            let id = identity::identity_from_seed(&seed);
-            let principal = identity::principal_of(&id);
-            let api = Ic::new(&cfg.url, &cfg.canister, Some(id)).await;
+            let ic = Ic::new(&cfg.url, &cfg.canister, Some(id)).await;
             let done: Done = Box::new(move |app: &mut App| {
                 app.busy -= 1;
-                match api {
+                match ic {
                     Ok(ic) => {
-                        if let Err(e) = identity::write_seed(&config::identity_file(), &seed) {
-                            app.error(format!("signed in, but the key could not be stored: {e}"));
-                        } else {
-                            app.info(format!("signed in as {principal}"));
-                        }
                         app.api = Arc::new(Api {
                             ic,
                             domain: app.cfg.domain.clone(),
@@ -617,25 +618,21 @@ impl App {
                         app.principal = principal;
                         app.user = None;
                         app.build_nav();
-                        app.bg(
-                            |api| async move { api.user(None).await },
-                            |app, u: Option<User>| {
-                                let registered = u.is_some();
-                                app.user = u;
-                                app.build_nav();
-                                if registered {
-                                    app.open_root(Kind::Home, "Home");
-                                } else {
-                                    app.open_root(Kind::Welcome, "Welcome");
-                                }
-                            },
-                        );
+                        app.open_root(Kind::SignIn, "Sign in");
                     }
                     Err(e) => app.error(e),
                 }
             });
             let _ = tx.send(done);
         });
+    }
+
+    /// Put `s` on the clipboard and say so.
+    pub fn copy_text(&mut self, s: &str) {
+        match copy_to_clipboard(s) {
+            Ok(()) => self.info("copied"),
+            Err(e) => self.error(format!("copy: {e}")),
+        }
     }
 
     /// Announce unread inbox items that appeared since the last user load: a desktop
@@ -688,7 +685,7 @@ impl App {
 
     fn sign_out(&mut self) {
         self.known_notes = None;
-        let _ = std::fs::remove_file(config::identity_file());
+        let _ = std::fs::remove_file(config::session_file());
         let cfg = self.cfg.clone();
         let tx = self.tx.clone();
         self.rt.spawn(async move {
@@ -738,6 +735,14 @@ impl App {
             });
         }
         if self.user.is_some() && self.last_user_load.elapsed() > RELOAD_USER {
+            self.load_user();
+        }
+        // waiting for the authorisation in the browser
+        if self.user.is_none()
+            && self.busy == 0
+            && self.last_user_load.elapsed() > SIGN_IN_POLL
+            && self.pages.last().is_some_and(|p| p.kind == Kind::SignIn)
+        {
             self.load_user();
         }
         // Not while a popup is open, and not once more pages were loaded:
@@ -1045,7 +1050,7 @@ pub fn run(cfg: Config) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let id_file = config::identity_file();
+    let id_file = config::session_file();
     let (identity, principal) = match identity::read_seed(&id_file) {
         Ok(seed) => {
             let id = identity::identity_from_seed(&seed);

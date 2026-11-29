@@ -244,7 +244,6 @@ impl App {
                 }
                 'H' => return self.toggle_hide(id),
                 'p' => return self.toggle_pin(id),
-                't' => return self.tip_form(id),
                 'e' => return self.edit_post(id),
                 'D' if !matches!(kind, Some(Kind::Inbox)) => return self.delete_post(id),
                 'P' => return self.repost(id),
@@ -285,9 +284,6 @@ impl App {
             _ => {}
         }
         match (&kind, c) {
-            (Some(Kind::Post(_)), 'A') => self.vote_proposal(true),
-            (Some(Kind::Post(_)), 'Z') => self.vote_proposal(false),
-            (Some(Kind::Post(_)), 'X') => self.cancel_proposal(),
             (Some(Kind::Realm(r)), 'J') => self.toggle_membership(r.clone()),
             (Some(Kind::Realm(r)), 'E') => self.realm_form(Some(r.clone())),
             (Some(Kind::Realm(r)), 'M') => self.toggle_filter("realm", r.clone()),
@@ -330,7 +326,6 @@ impl App {
                     self.toggle_watch(p);
                 }
             }
-            (Some(Kind::Proposals), 'n') => self.new_proposal_menu(),
             (Some(Kind::Settings), 'x') => {
                 if let Some(Target::Listed(kind, v)) = target {
                     self.unlist(kind, v)
@@ -548,32 +543,6 @@ impl App {
                 "pinned to your profile"
             },
         );
-    }
-
-    pub fn tip_form(&mut self, id: PostId) {
-        if !self.need_user() {
-            return;
-        }
-        let Some(it) = self.item(id) else { return };
-        if it.post.user == self.me() {
-            return self.error("you cannot tip yourself");
-        }
-        let sym = self.backend.token_symbol.clone();
-        let dec = self.backend.token_decimals;
-        let f = Form::new(format!("Tip @{}", it.meta.author_name), "tip")
-            .note(&format!(
-                "Sends {sym} from your wallet to the author; costs 5 credits."
-            ))
-            .field(Field::text(&format!("Amount ({sym})"), "1"))
-            .on_submit(move |app, v| {
-                let a = parse_amount(&v[0], dec)?;
-                app.act(
-                    move |api| async move { api.call("tip", vec![json!(id), json!(a)]).await },
-                    "tipped",
-                );
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
     }
 
     pub fn delete_post(&mut self, id: PostId) {
@@ -1154,43 +1123,6 @@ impl App {
 
     // ---- wallet --------------------------------------------------------------------------
 
-    pub fn send_icp_form(&mut self) {
-        let f = Form::new("Send ICP", "send")
-            .note("The ledger fee of 0.0001 ICP is added.")
-            .field(Field::text("Account id (hex) or principal", ""))
-            .field(Field::text("Amount (ICP)", ""))
-            .on_submit(|app, v| {
-                let to = v[0].trim().to_string();
-                let e8s = parse_amount(&v[1], 8)?;
-                app.confirm(format!("Send {} ICP to {to}?", icp(e8s)), move |app| {
-                    app.act(
-                        move |api| async move {
-                            let idx = if to.contains('-') {
-                                let p = candid::Principal::from_text(&to)?;
-                                let ledger = candid::Principal::from_text(api::ICP_LEDGER)?;
-                                api.icrc_transfer(
-                                    &ledger,
-                                    api::IcrcAccount {
-                                        owner: p,
-                                        subaccount: None,
-                                    },
-                                    e8s,
-                                    api::ICP_FEE,
-                                )
-                                .await?
-                            } else {
-                                api.icp_transfer(&to, e8s, 0).await?
-                            };
-                            Ok(json!(idx))
-                        },
-                        "ICP sent",
-                    )
-                });
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
     pub fn withdraw_rewards(&mut self) {
         self.confirm("Withdraw your rewards as ICP?", |app| {
             app.act(
@@ -1203,7 +1135,7 @@ impl App {
     pub fn mint_credits_form(&mut self) {
         let max = self.backend.max_credits_mint_kilos;
         let f = Form::new("Mint credits", "mint")
-            .note(&format!("Enter the number of 1000s of credits to mint (max: {max}). The ICP is paid from your wallet."))
+            .note(&format!("Enter the number of 1000s of credits to mint (max: {max}). You pay the ICP from your own wallet."))
             .field(Field::text("Thousands of credits", "1"))
             .on_submit(move |app, v| {
                 let kilos = num(&v[0])?;
@@ -1216,82 +1148,26 @@ impl App {
                     move |app, inv: Value| {
                         let inv: api::Invoice = serde_json::from_value(inv).unwrap_or_default();
                         let amount = inv.e8s * kilos;
-                        let account = inv.account_hex();
-                        app.confirm(format!("Pay {} ICP (+ fee) for {} credits?", icp(amount), kilos * 1000), move |app| {
-                            app.act(
-                                move |api| async move {
-                                    api.icp_transfer(&account, amount, 0).await.map_err(|e| anyhow!("couldn't transfer ICP for minting ({e}); make sure you have {} ICP", icp(amount + api::ICP_FEE)))?;
-                                    api.call("mint_credits_with_icp", vec![json!(kilos)]).await
-                                },
-                                "credits minted",
-                            )
-                        });
+                        let md = format!(
+                            "To mint **{} credits**, send at least **{} ICP** from your own wallet to this account:\n\n`{}`\n\nThen choose *Mint (after paying)*.",
+                            kilos * 1000,
+                            icp(amount),
+                            inv.account_hex()
+                        );
+                        let m = Menu::new("Mint credits with ICP")
+                            .add("Show payment details", move |app| app.text_popup("Payment", &md))
+                            .add("Mint (after paying)", move |app| {
+                                app.act(
+                                    move |api| async move { api.call("mint_credits_with_icp", vec![json!(kilos)]).await },
+                                    "credits minted",
+                                )
+                            });
+                        app.popup = Some(Popup::Menu(m));
                     },
                 );
                 Ok(())
             });
         self.popup = Some(Popup::Form(f));
-    }
-
-    pub fn send_tokens_form(&mut self, canister: String, sym: String, dec: u32, fee: u64) {
-        let f = Form::new(format!("Send {sym}"), "send")
-            .note(&format!("Fee: {} {sym}", amount(fee, dec)))
-            .field(Field::text(
-                "Recipient principal (or @name for Taggr users)",
-                "",
-            ))
-            .field(Field::text(&format!("Amount ({sym})"), ""))
-            .on_submit(move |app, v| {
-                let to = v[0].trim().to_string();
-                let a = parse_amount(&v[1], dec)?;
-                let (canister, sym) = (canister.clone(), sym.clone());
-                app.confirm(
-                    format!("Send {} {sym} to {to}?", amount(a, dec)),
-                    move |app| {
-                        app.act(
-                            move |api| async move {
-                                let owner = if let Some(name) = to.strip_prefix('@') {
-                                    let u = api
-                                        .user(Some(name))
-                                        .await?
-                                        .ok_or_else(|| anyhow!("no user {name}"))?;
-                                    candid::Principal::from_text(&u.principal)?
-                                } else {
-                                    candid::Principal::from_text(&to)?
-                                };
-                                let c = candid::Principal::from_text(&canister)?;
-                                let idx = api
-                                    .icrc_transfer(
-                                        &c,
-                                        api::IcrcAccount {
-                                            owner,
-                                            subaccount: None,
-                                        },
-                                        a,
-                                        fee,
-                                    )
-                                    .await?;
-                                Ok(json!(idx))
-                            },
-                            "sent",
-                        )
-                    },
-                );
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
-    pub fn unlink_cold_wallet(&mut self) {
-        self.confirm(
-            "Unlinking the cold wallet reduces your voting power. Unlink?",
-            |app| {
-                app.act(
-                    |api| async move { api.unlink_cold_wallet().await.map(|_| Value::Null) },
-                    "cold wallet unlinked",
-                )
-            },
-        );
     }
 
     pub fn add_wallet_token_form(&mut self) {
@@ -1579,354 +1455,7 @@ impl App {
         self.popup = Some(Popup::Form(f));
     }
 
-    pub fn crypt_form(&mut self) {
-        let Some(u) = &self.user else { return };
-        let active = !u.deactivated;
-        let cost = self.backend.account_activation_cost;
-        let f = Form::new(if active { "Deactivate account" } else { "Activate account" }, if active { "deactivate" } else { "activate" })
-            .note(if active {
-                "All your posts get encrypted with this password and your account is suspended. Keep the password: it is the only way back."
-            } else {
-                "Decrypts your posts with the password used for deactivation."
-            })
-            .note(&format!("Costs {cost} credits."))
-            .field(Field::secret("Encryption password", ""))
-            .on_submit(move |app, v| {
-                let pw = v[0].clone();
-                if pw.is_empty() {
-                    return Err("enter the password".into());
-                }
-                app.bg(
-                    move |api| async move { api.call("crypt", vec![json!(pw)]).await },
-                    move |app, n: Value| {
-                        app.info(format!("{n} posts successfully {}crypted!", if active { "en" } else { "de" }));
-                        app.load_user();
-                        app.reload();
-                    },
-                );
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
-    pub fn principal_change_form(&mut self) {
-        let f = Form::new("Change principal", "request")
-            .note("1. Sign in elsewhere with the new seed phrase or method and copy the principal shown on its Welcome page. 2. Enter it here. 3. Sign in with the new principal: Welcome → Confirm principal change. Withdraw all ICP first.")
-            .field(Field::text("New principal", ""))
-            .on_submit(|app, v| {
-                let p = v[0].trim().to_string();
-                candid::Principal::from_text(&p).map_err(|e| format!("invalid principal: {e}"))?;
-                let me = app.principal.clone();
-                let bucket = app.user.as_ref().and_then(|u| u.bucket.clone());
-                app.act(
-                    move |api| async move {
-                        let bal = api.icp_balance(candid::Principal::from_text(&me)?).await.unwrap_or(0);
-                        if bal > 0 {
-                            return Err(anyhow!("your ICP balance is not empty; withdraw all funds before changing the principal"));
-                        }
-                        if let Some(b) = bucket {
-                            // keep control of the storage canister
-                            crate::storage::add_controller(&api, &b, &p).await?;
-                        }
-                        api.call("request_principal_change", vec![json!(p)]).await
-                    },
-                    "request registered: sign in with the new principal to confirm",
-                );
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
-    pub fn confirm_principal_change(&mut self) {
-        self.bg(
-            |api| async move {
-                if !api.migration_pending().await? {
-                    return Err(anyhow!("no principal change pending for this principal"));
-                }
-                api.call("confirm_principal_change", vec![]).await
-            },
-            |app, _| {
-                app.info("principal changed");
-                app.load_user();
-                app.open_root(Kind::Home, "Home");
-            },
-        );
-    }
-
-    // ---- welcome ---------------------------------------------------------------------------
-
-    pub fn join_form(&mut self, invite: String) {
-        let f = Form::new("Create your account", "join")
-            .note("Names: 2–16 letters or digits, starting with a letter. Leave the invite empty if you paid with ICP.")
-            .field(Field::text("Name", ""))
-            .field(Field::text("Invite code", &invite))
-            .on_submit(|app, v| {
-                let name = v[0].trim().to_string();
-                let code = v[1].trim().to_string();
-                app.bg(
-                    move |api| async move {
-                        api.validate_username(&name).await?;
-                        if !code.is_empty() && !api.check_invite(&code).await? {
-                            return Err(anyhow!("invalid invite code"));
-                        }
-                        let realm = api.call("create_user", vec![json!(name), json!(code)]).await?;
-                        if !code.is_empty() {
-                            // invited users start converting rewards to credits
-                            let _ = api.call("update_user", vec![json!(""), json!(""), serde_json::to_value(UserFilter::default())?, json!(false), json!("Credits"), json!(false)]).await;
-                        }
-                        Ok(realm)
-                    },
-                    |app, realm: Value| {
-                        app.info("welcome aboard!");
-                        app.load_user();
-                        match realm.as_str() {
-                            Some(r) if !r.is_empty() => app.open_root(Kind::Realm(r.to_string()), &format!("/{r}")),
-                            _ => app.open_root(Kind::New, "New"),
-                        }
-                    },
-                );
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
-    pub fn welcome_mint(&mut self) {
-        self.bg(
-            |api| async move { api.call("mint_credits_with_icp", vec![json!(0)]).await },
-            |app, inv: Value| {
-                let inv: api::Invoice = serde_json::from_value(inv).unwrap_or_default();
-                if inv.paid {
-                    app.info("Credits minted! ✅ Now register.");
-                    return app.join_form(String::new());
-                }
-                let md = format!(
-                    "To mint **1000 credits**, send at least **{} ICP** to this account:\n\n`{}`\n\nThen choose *Mint* below; once the payment is seen, *Register (after paying)*.",
-                    icp(inv.e8s),
-                    inv.account_hex()
-                );
-                let m = Menu::new("Mint credits with ICP")
-                    .add("Show payment details", move |app| app.text_popup("Payment", &md))
-                    .add("Mint (after paying)", |app| {
-                        app.bg(
-                            |api| async move { api.call("mint_credits_with_icp", vec![json!(1)]).await },
-                            |app, inv: Value| {
-                                let inv: api::Invoice = serde_json::from_value(inv).unwrap_or_default();
-                                if inv.paid {
-                                    app.info("Credits minted! ✅");
-                                    app.join_form(String::new());
-                                } else {
-                                    app.error("payment not seen yet; try again in a moment");
-                                }
-                            },
-                        )
-                    });
-                app.popup = Some(Popup::Menu(m));
-            },
-        );
-    }
-
     // ---- governance -------------------------------------------------------------------------
-
-    fn proposal_value(&self) -> Option<Value> {
-        let p = self.pages.last()?;
-        (!p.data.json.is_null()).then(|| p.data.json.clone())
-    }
-
-    pub fn vote_proposal(&mut self, adopt: bool) {
-        if !self.need_user() {
-            return;
-        }
-        let Some(pr) = self.proposal_value() else {
-            return;
-        };
-        let id = pr["id"].as_u64().unwrap_or(0);
-        let send = move |app: &mut App, data: String| {
-            app.act(
-                move |api| async move {
-                    api.call(
-                        "vote_on_proposal",
-                        vec![json!(id), json!(adopt), json!(data)],
-                    )
-                    .await
-                },
-                "vote recorded",
-            )
-        };
-        if !adopt {
-            return self.confirm(
-                "You're rejecting the proposal. Please confirm.",
-                move |app| send(app, String::new()),
-            );
-        }
-        if pr["payload"].get("Release").is_some() {
-            let f = Form::new("Accept release", "accept")
-                .note("Enter the build hash from the source code commit mentioned in the proposal (proves the binary can be reproduced from the source).")
-                .field(Field::text("Build hash", ""))
-                .on_submit(move |app, v| {
-                    send(app, v[0].trim().to_string());
-                    Ok(())
-                });
-            self.popup = Some(Popup::Form(f));
-        } else if pr["payload"].get("Rewards").is_some() {
-            let max = self
-                .backend
-                .rest
-                .get("max_funding_amount")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
-            let (sym, dec) = (
-                self.backend.token_symbol.clone(),
-                self.backend.token_decimals,
-            );
-            let f = Form::new("Accept rewards", "accept")
-                .note(&format!("Enter the amount of {sym} tokens that would be an appropriate reward for the efforts described (max. {} {sym}).", amount(max, dec)))
-                .field(Field::text("Tokens", ""))
-                .on_submit(move |app, v| {
-                    send(app, v[0].trim().to_string());
-                    Ok(())
-                });
-            self.popup = Some(Popup::Form(f));
-        } else {
-            self.confirm(
-                "You're accepting the proposal. Please confirm.",
-                move |app| send(app, String::new()),
-            );
-        }
-    }
-
-    pub fn cancel_proposal(&mut self) {
-        let Some(pr) = self.proposal_value() else {
-            return;
-        };
-        let id = pr["id"].as_u64().unwrap_or(0);
-        self.confirm(
-            "You're cancelling the proposal. Please confirm.",
-            move |app| {
-                app.act(
-                    move |api| async move { api.call("cancel_proposal", vec![json!(id)]).await },
-                    "proposal cancelled",
-                )
-            },
-        );
-    }
-
-    pub fn new_proposal_menu(&mut self) {
-        if !self.need_user() {
-            return;
-        }
-        let m = Menu::new("New proposal")
-            .add("Add realm controller", |app| {
-                app.proposal_form("AddRealmController")
-            })
-            .add("ICP transfer", |app| app.proposal_form("ICPTransfer"))
-            .add("Funding", |app| app.proposal_form("Funding"))
-            .add("Rewards", |app| app.proposal_form("Rewards"))
-            .add("Release", |app| app.proposal_form("Release"));
-        self.popup = Some(Popup::Menu(m));
-    }
-
-    pub fn proposal_form(&mut self, kind: &'static str) {
-        self.bg(
-            |api| async move {
-                api.ic
-                    .query::<(u64, u64)>("proposal_escrow_balance_required", vec![])
-                    .await
-            },
-            move |app, (escrow, locked)| app.proposal_form_with(kind, escrow + locked),
-        );
-    }
-
-    pub fn proposal_form_with(&mut self, kind: &'static str, need: u64) {
-        let have = self.user.as_ref().map(|u| u.balance).unwrap_or(0);
-        if have < need {
-            return self.error(format!(
-                "to open a new proposal, you need at least {} {} on your balance",
-                amount(need, self.backend.token_decimals),
-                self.backend.token_symbol
-            ));
-        }
-        let dec = self.backend.token_decimals;
-        let sym = self.backend.token_symbol.clone();
-        let mut f = Form::new(format!("Proposal: {kind}"), "propose")
-            .note("The description becomes the proposal post. An escrow of tokens is locked and burned if the proposal is rejected as controversial.")
-            .field(Field::long("Description", ""));
-        f = match kind {
-            "AddRealmController" => f
-                .field(Field::text("New controller (name)", ""))
-                .field(Field::text("Realm", "")),
-            "ICPTransfer" => f
-                .field(Field::text("ICP account (hex)", ""))
-                .field(Field::text("ICP amount", "")),
-            "Funding" => f
-                .field(Field::text("Principal", ""))
-                .field(Field::text(&format!("Token amount ({sym})"), "")),
-            "Rewards" => f.field(Field::text("Principal", "")),
-            _ => f
-                .field(Field::text("Git commit", ""))
-                .field(Field::text("Binary (path to .wasm.gz)", "")),
-        };
-        f = f.on_submit(move |app, v| {
-            let desc = v[0].trim().to_string();
-            if desc.is_empty() {
-                return Err("enter a description".into());
-            }
-            let (a, b) = (
-                v[1].trim().to_string(),
-                v.get(2).map(|s| s.trim().to_string()).unwrap_or_default(),
-            );
-            let binary = if kind == "Release" {
-                Some(std::fs::read(shellexpand(&b)).map_err(|e| format!("{b}: {e}"))?)
-            } else {
-                None
-            };
-            let parsed = match kind {
-                "ICPTransfer" => Some(parse_amount(&b, 8)?),
-                "Funding" => Some(parse_amount(&b, dec)?),
-                _ => None,
-            };
-            app.act(
-                move |api| async move {
-                    let payload = match kind {
-                        "AddRealmController" => {
-                            let u = api
-                                .user(Some(a.trim_start_matches('@')))
-                                .await?
-                                .ok_or_else(|| anyhow!("no user {a}"))?;
-                            json!({"AddRealmController": [b.to_uppercase(), u.id]})
-                        }
-                        "ICPTransfer" => {
-                            let bytes =
-                                hex::decode(&a).map_err(|_| anyhow!("invalid account id"))?;
-                            json!({"ICPTransfer": [bytes, {"e8s": parsed}]})
-                        }
-                        "Funding" => json!({"Funding": [a, parsed]}),
-                        "Rewards" => json!({"Rewards": {"receiver": a, "minted": 0}}),
-                        _ => Value::Null,
-                    };
-                    if !payload.is_null() {
-                        api.validate_proposal(&payload).await?;
-                    }
-                    let post = api.add_post(&desc, vec![], None, None, None).await?;
-                    let r = match binary {
-                        Some(bin) => api.propose_release(post, a, bin).await.map(|v| json!(v)),
-                        None => api.call("create_proposal", vec![json!(post), payload]).await,
-                    };
-                    let r = match r {
-                        Ok(r) => r,
-                        Err(e) => {
-                            return Err(anyhow!(
-                                "post #{post} could be created, but the proposal creation failed: {e}"
-                            ));
-                        }
-                    };
-                    Ok(r)
-                },
-                "proposal created",
-            );
-            Ok(())
-        });
-        self.popup = Some(Popup::Form(f));
-    }
 
     pub fn bid_form(&mut self) {
         let dec = self.backend.token_decimals;
@@ -1937,7 +1466,7 @@ impl App {
             .and_then(|p| p.data.auction.as_ref().map(|a| a.1.clone()))
             .unwrap_or_default();
         let f = Form::new("Bid in the auction", "bid")
-            .note("The ICP for the bid is transferred from your wallet to your auction deposit account first.")
+            .note("Send the ICP for the bid from your own wallet to your auction deposit account first.")
             .field(Field::text(&format!("ICP per 1 {sym}"), ""))
             .field(Field::text(&format!("Number of {sym} tokens"), ""))
             .on_submit(move |app, v| {
@@ -1949,10 +1478,9 @@ impl App {
                     return Err("bid too small".into());
                 }
                 let account = account.clone();
-                app.confirm(format!("Transfer {} ICP to {account} and bid?", icp(payment)), move |app| {
+                app.confirm(format!("Bid once {} ICP is in your deposit account {account}?", icp(payment)), move |app| {
                     app.act(
                         move |api| async move {
-                            api.icp_transfer(&account, payment, 0).await?;
                             api.call("create_bid", vec![json!(tokens), json!(e8s_per_token)]).await
                         },
                         "bid created",
@@ -2108,64 +1636,6 @@ impl App {
                 Ok(())
             });
         self.popup = Some(Popup::Form(f));
-    }
-
-    // ---- storage ---------------------------------------------------------------------------
-
-    pub fn create_bucket_form(&mut self) {
-        let f = Form::new("Create storage", "create")
-            .note("Creates your storage canister with ICP from your wallet (converted to cycles), installs the storage code and registers it. Resumes where it stopped if interrupted.")
-            .field(Field::text("ICP to spend", "0.5"))
-            .on_submit(|app, v| {
-                let e8s = parse_amount(&v[0], 8)?;
-                let settings = app.user.as_ref().map(|u| u.settings.clone()).unwrap_or_default();
-                let me = app.principal.clone();
-                app.info("creating storage… (this takes a minute)");
-                app.act(move |api| async move { crate::storage::create(&api, &me, e8s, settings).await.map(|b| json!(b)) }, "storage created");
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
-    pub fn top_up_form(&mut self) {
-        let Some(b) = self.user.as_ref().and_then(|u| u.bucket.clone()) else {
-            return;
-        };
-        let f = Form::new("Top up storage", "top up")
-            .field(Field::text("ICP to convert to cycles", "0.1"))
-            .on_submit(move |app, v| {
-                let e8s = parse_amount(&v[0], 8)?;
-                let b = b.clone();
-                app.act(
-                    move |api| async move {
-                        crate::storage::top_up(&api, &b, e8s)
-                            .await
-                            .map(|c| json!(c))
-                    },
-                    "storage topped up",
-                );
-                Ok(())
-            });
-        self.popup = Some(Popup::Form(f));
-    }
-
-    pub fn upgrade_bucket(&mut self) {
-        let Some(b) = self.user.as_ref().and_then(|u| u.bucket.clone()) else {
-            return;
-        };
-        self.act(
-            move |api| async move { crate::storage::upgrade(&api, &b).await.map(|_| Value::Null) },
-            "storage upgraded",
-        );
-    }
-
-    pub fn add_blackhole(&mut self) {
-        let Some(b) = self.user.as_ref().and_then(|u| u.bucket.clone()) else {
-            return;
-        };
-        self.confirm("Add the blackhole canister as controller? It lets anyone see the status (cycles) of your storage.", move |app| {
-            app.act(move |api| async move { crate::storage::add_controller(&api, &b, crate::storage::BLACKHOLE).await.map(|_| Value::Null) }, "controller added")
-        });
     }
 }
 

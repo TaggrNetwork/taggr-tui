@@ -378,7 +378,7 @@ async fn upload(
         return Ok((body, vec![]));
     }
     let Some(b) = bucket else {
-        bail!("no personal media bucket configured: set one up under Settings → Storage");
+        bail!("no personal media bucket configured: create one in the web app");
     };
     let bucket = candid::Principal::from_text(&b)?;
     let mut body = body;

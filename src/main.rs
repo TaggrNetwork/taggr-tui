@@ -4,7 +4,6 @@ mod ic;
 mod identity;
 mod markdown;
 mod pgp;
-mod storage;
 mod tui;
 
 fn main() -> anyhow::Result<()> {

@@ -4,8 +4,6 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::path::PathBuf;
 
-pub const HASH_ITERATIONS: usize = 15_000;
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -100,14 +98,14 @@ fn config_dir() -> PathBuf {
     dirs::config_dir().unwrap_or_default().join("taggr-tui")
 }
 
-/// Where the signing key (hex Ed25519 seed) is kept, mode 0600.
-pub fn identity_file() -> PathBuf {
-    std::env::var_os("TAGGR_TUI_IDENTITY")
+/// Where the session key (hex Ed25519 seed) is kept, mode 0600.
+pub fn session_file() -> PathBuf {
+    std::env::var_os("TAGGR_TUI_SESSION")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             dirs::data_dir()
                 .unwrap_or_default()
-                .join("taggr-tui/identity")
+                .join("taggr-tui/session")
         })
 }
 

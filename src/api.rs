@@ -12,7 +12,6 @@ pub type PostId = u64;
 pub type UserId = u64;
 
 pub const ICP_LEDGER: &str = "ryjl3-tyaaa-aaaaa-aaaba-cai";
-pub const ICP_FEE: u64 = 10_000;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub enum Extension {
@@ -400,68 +399,12 @@ pub struct IcrcAccount {
     pub subaccount: Option<serde_bytes::ByteBuf>,
 }
 
-#[derive(CandidType)]
-struct IcrcTransferArg {
-    to: IcrcAccount,
-    fee: Option<Nat>,
-    memo: Option<serde_bytes::ByteBuf>,
-    from_subaccount: Option<serde_bytes::ByteBuf>,
-    created_at_time: Option<u64>,
-    amount: Nat,
-}
-
-#[derive(CandidType, Deserialize, Debug)]
-pub enum IcrcTransferError {
-    BadFee { expected_fee: Nat },
-    BadBurn { min_burn_amount: Nat },
-    InsufficientFunds { balance: Nat },
-    TooOld,
-    CreatedInFuture { ledger_time: u64 },
-    TemporarilyUnavailable,
-    Duplicate { duplicate_of: Nat },
-    GenericError { error_code: Nat, message: String },
-}
-
 #[derive(CandidType, Deserialize)]
 pub enum IcrcValue {
     Nat(Nat),
     Int(candid::Int),
     Text(String),
     Blob(serde_bytes::ByteBuf),
-}
-
-#[derive(CandidType, Deserialize)]
-struct Tokens {
-    e8s: u64,
-}
-
-#[derive(CandidType)]
-struct IcpTransferArgs {
-    memo: u64,
-    amount: Tokens,
-    fee: Tokens,
-    from_subaccount: Option<serde_bytes::ByteBuf>,
-    to: serde_bytes::ByteBuf,
-    created_at_time: Option<Timestamp>,
-}
-
-#[derive(CandidType)]
-struct Timestamp {
-    timestamp_nanos: u64,
-}
-
-#[derive(CandidType, Deserialize, Debug)]
-enum IcpTransferError {
-    BadFee { expected_fee: Tokens0 },
-    InsufficientFunds { balance: Tokens0 },
-    TxTooOld { allowed_window_nanos: u64 },
-    TxCreatedInFuture,
-    TxDuplicate { duplicate_of: u64 },
-}
-
-#[derive(CandidType, Deserialize, Debug)]
-struct Tokens0 {
-    e8s: u64,
 }
 
 pub struct IcrcMeta {
@@ -646,30 +589,6 @@ impl Api {
     pub async fn logs(&self) -> Result<Vec<Value>> {
         self.ic.query("logs", vec![]).await
     }
-    pub async fn validate_username(&self, name: &str) -> Result<()> {
-        let v: Value = self
-            .ic
-            .query("validate_username", vec![json!(name)])
-            .await?;
-        crate::ic::unwrap_result::<Value>(v, "validate_username").map(|_| ())
-    }
-    pub async fn check_invite(&self, code: &str) -> Result<bool> {
-        self.ic.query("check_invite", vec![json!(code)]).await
-    }
-    pub async fn validate_proposal(&self, payload: &Value) -> Result<()> {
-        let v: Value = self
-            .ic
-            .query("validate_proposal", vec![payload.clone()])
-            .await?;
-        crate::ic::unwrap_result::<Value>(v, "validate_proposal").map(|_| ())
-    }
-    pub async fn migration_pending(&self) -> Result<bool> {
-        self.ic.query("migration_pending", vec![]).await
-    }
-    pub async fn principal_change_target(&self) -> Result<Option<String>> {
-        self.ic.query("principal_change_target", vec![]).await
-    }
-
     // ---- writes (JSON) ---------------------------------------------------------
 
     /// Any JSON update replying Ok/Err, for the many one-line actions.
@@ -725,31 +644,6 @@ impl Api {
         r.into_result()
     }
 
-    pub async fn unlink_cold_wallet(&self) -> Result<()> {
-        let (r,): (CandidResult<()>,) = self
-            .ic
-            .candid_update(&self.ic.canister, "unlink_cold_wallet", ())
-            .await?;
-        r.into_result()
-    }
-
-    pub async fn propose_release(
-        &self,
-        post: PostId,
-        commit: String,
-        binary: Vec<u8>,
-    ) -> Result<u32> {
-        let (r,): (CandidResult<u32>,) = self
-            .ic
-            .candid_update(
-                &self.ic.canister,
-                "propose_release",
-                (post, commit, serde_bytes::ByteBuf::from(binary)),
-            )
-            .await?;
-        r.into_result()
-    }
-
     // ---- ledgers ---------------------------------------------------------------
 
     pub async fn icrc_balance(&self, token: &Principal, owner: Principal) -> Result<u64> {
@@ -765,29 +659,6 @@ impl Api {
             )
             .await?;
         Ok(nat_u64(&n))
-    }
-
-    pub async fn icrc_transfer(
-        &self,
-        token: &Principal,
-        to: IcrcAccount,
-        amount: u64,
-        fee: u64,
-    ) -> Result<u64> {
-        let arg = IcrcTransferArg {
-            to,
-            fee: Some(Nat::from(fee)),
-            memo: None,
-            from_subaccount: None,
-            created_at_time: None,
-            amount: Nat::from(amount),
-        };
-        let (r,): (std::result::Result<Nat, IcrcTransferError>,) = self
-            .ic
-            .candid_update(token, "icrc1_transfer", (arg,))
-            .await?;
-        r.map(|n| nat_u64(&n))
-            .map_err(|e| anyhow!("transfer failed: {e:?}"))
     }
 
     pub async fn icrc_meta(&self, token: &Principal) -> Result<IcrcMeta> {
@@ -814,26 +685,6 @@ impl Api {
     pub async fn icp_balance(&self, owner: Principal) -> Result<u64> {
         let ledger = Principal::from_text(ICP_LEDGER)?;
         self.icrc_balance(&ledger, owner).await
-    }
-
-    /// Legacy ICP transfer to a hex account identifier; returns the block index.
-    pub async fn icp_transfer(&self, account_hex: &str, e8s: u64, memo: u64) -> Result<u64> {
-        let to = hex::decode(account_hex.trim()).map_err(|_| anyhow!("invalid account id"))?;
-        if to.len() != 32 {
-            bail!("account id must be 32 bytes (64 hex digits)");
-        }
-        let ledger = Principal::from_text(ICP_LEDGER)?;
-        let arg = IcpTransferArgs {
-            memo,
-            amount: Tokens { e8s },
-            fee: Tokens { e8s: ICP_FEE },
-            from_subaccount: None,
-            to: serde_bytes::ByteBuf::from(to),
-            created_at_time: None,
-        };
-        let (r,): (std::result::Result<u64, IcpTransferError>,) =
-            self.ic.candid_update(&ledger, "transfer", (arg,)).await?;
-        r.map_err(|e| anyhow!("ICP transfer failed: {e:?}"))
     }
 
     // ---- media bucket ------------------------------------------------------------

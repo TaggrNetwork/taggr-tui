@@ -8,17 +8,20 @@ built-in help, `src/guide.txt` (`taggr-tui --help`); keep it consistent with beh
 `taggr-tui`: a terminal client for [Taggr](../taggr) in Rust (edition 2024), a sibling of
 `../mailbox` and `../organiser` with the same look and conventions. One binary, a ratatui TUI.
 It talks to the Taggr canister on the Internet Computer through `ic-agent` and aims to cover
-everything the web app (`../taggr/src/frontend/src`) does, except Internet Identity sign-in,
-cold wallet linking (Plug), the Ethereum bridge, recovery and the web app's appearance settings.
+everything the web app (`../taggr/src/frontend/src`) does that a delegated session may do.
 
-Sign-in is by seed phrase only, derived exactly like the web app's "Seed Phrase" method
-(`identity.rs`). Only the derived key is stored.
+Sign-in is a delegation: the client makes a random session key and shows the web app's
+`#/delegate/<domain>/<principal>` link (the custom-domain flow); the user authorises it in the
+browser and the backend resolves the session to their account for 4 weeks (`identity.rs`).
+Methods the backend gates with `raw_caller` (tips, proposals and votes, `set_bucket`,
+`create_user`, principal change, `crypt`, cold wallet) reject sessions, and ledger and
+management-canister calls would run as the session key: none of that is in the TUI.
 
 ## Commands
 
 ```sh
 cargo build                 # debug binary: ./target/debug/taggr-tui
-cargo test                  # unit tests (markdown, drafts, patches, identity, account ids)
+cargo test                  # unit tests (markdown, drafts, patches, session key, sign-in link)
 cargo clippy                # keep it clean
 cargo fmt
 nix build                   # package; only when touching nix/ or dependencies
@@ -26,9 +29,9 @@ nix build                   # package; only when touching nix/ or dependencies
 ```
 
 Do **not** run `nix profile install`, push, or touch the user's real `~/.config/taggr-tui`,
-`~/.local/share/taggr-tui/identity` or `~/.cache/taggr-tui`. Do not commit unless asked.
-Never sign in with a real seed phrase or call update methods on mainnet: they cost credits,
-move tokens and publish content. Write paths are tested against a local replica only.
+`~/.local/share/taggr-tui/session` or `~/.cache/taggr-tui`. Do not commit unless asked.
+Never authorise a session for a real account or call update methods on mainnet: they cost
+credits and publish content. Write paths are tested against a local replica only.
 
 ## Releases
 
@@ -46,7 +49,7 @@ stay untouched:
 ```sh
 S=$(mktemp -d)
 tmux -L uitest new -d -s t -x 140 -y 45 \
-  "env XDG_CACHE_HOME=$S/cache XDG_CONFIG_HOME=$S/cfg TAGGR_TUI_IDENTITY=$S/id ./target/debug/taggr-tui"
+  "env XDG_CACHE_HOME=$S/cache XDG_CONFIG_HOME=$S/cfg TAGGR_TUI_SESSION=$S/id ./target/debug/taggr-tui"
 sleep 4; tmux -L uitest capture-pane -p -t t      # add -e to see colours
 tmux -L uitest send -t t j Enter                   # keys; sleep between Esc and letters
 tmux -L uitest kill-server
@@ -62,19 +65,18 @@ On this machine `tmux` may be a shell alias; call `/usr/bin/tmux`. For a local r
 |---|---|
 | `src/main.rs` | entry point: `--help` prints `guide.txt`, otherwise loads config and runs the TUI |
 | `src/guide.txt` | the help text: sign-in, config reference, keys, post format |
-| `src/config.rs` | `config.toml` (`TAGGR_TUI_CONFIG` overrides), identity and cache paths |
-| `src/identity.rs` | seed phrase → Ed25519 key (sha256 × 15000), key file (0600) |
-| `src/ic.rs` | `ic-agent` wrapper: Taggr's raw JSON methods, Candid calls, management canister |
+| `src/config.rs` | `config.toml` (`TAGGR_TUI_CONFIG` overrides), session key and cache paths |
+| `src/identity.rs` | random session key, key file (0600), delegation domain and sign-in link |
+| `src/ic.rs` | `ic-agent` wrapper: Taggr's raw JSON methods, Candid calls |
 | `src/api.rs` | typed models and one method per canister/ledger call |
 | `src/pgp.rs` | PGP via the user's `gpg`: armored blocks in posts, decrypt, encrypt |
-| `src/storage.rs` | the user's media bucket: create via CMC, top up, upgrade, status, controllers |
 | `src/markdown.rs` | Markdown → styled lines; `@user #tag $TOKEN /REALM`, `/blob/` pictures, cut |
-| `src/tui/mod.rs` | `App`: background calls, sidebar, page stack, popups, sign-in, event loop |
+| `src/tui/mod.rs` | `App`: background calls, sidebar, page stack, popups, sign-in polling, event loop |
 | `src/tui/page.rs` | `Page`, `Kind`, `Target`, entries and selection; what each page loads |
 | `src/tui/view.rs` | how each page kind turns into entries |
-| `src/tui/actions.rs` | keys on pages and every action/form (react, tip, wallet, settings, governance…) |
+| `src/tui/actions.rs` | keys on pages and every action/form (react, wallet, settings, realms…) |
 | `src/tui/compose.rs` | posts in $EDITOR: templates, headers, picture upload, edit patches, versions |
-| `src/tui/form.rs` | form popups (text, secret, yes/no, choice, long text via $EDITOR) |
+| `src/tui/form.rs` | form popups (text, yes/no, choice, long text via $EDITOR) |
 | `src/tui/images.rs` | picture fetching, disk cache, graphics protocol choice |
 | `src/tui/draw.rs` | all rendering; theme in `page.rs` constants |
 | `nix/`, `flake.nix` | package, Home Manager module (`programs.taggr-tui.settings` → config.toml) |

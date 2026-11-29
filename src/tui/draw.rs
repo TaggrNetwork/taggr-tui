@@ -35,7 +35,7 @@ fn nav_icon(app: &App, n: &Nav) -> &'static str {
             Kind::Wallet => "\u{f555}",
             Kind::Invites => "\u{f0e0}",
             Kind::Settings => "\u{f013}",
-            Kind::Welcome => "\u{f4fc}",
+            Kind::SignIn => "\u{f4fc}",
             Kind::Search(_) => "\u{f002}",
             Kind::Proposals => "\u{f0e3}",
             Kind::Tokens => "\u{f51e}",
@@ -188,7 +188,7 @@ fn draw_nav(f: &mut Frame, app: &mut App, area: Rect) {
     let focused = app.focus == Focus::Nav;
     let title = match &app.user {
         Some(u) => format!(" @{} · {} cr ", u.name, super::page::isep(u.cycles)),
-        None if !app.principal.is_empty() => " new user ".into(),
+        None if !app.principal.is_empty() => " not signed in ".into(),
         None => " Taggr ".into(),
     };
     let block = pane(Line::styled(title, head()), focused);
@@ -464,8 +464,6 @@ fn hints(app: &App) -> Vec<(String, String)> {
                 v.extend([k("r", "reply"), k("+", "react"), k("b", "bookmark")]);
                 if mine {
                     v.extend([k("e", "edit"), k("D", "delete")]);
-                } else {
-                    v.push(k("t", "tip"));
                 }
                 v.push(k("P", "repost"));
                 if it.is_some_and(|i| i.post.poll().is_some()) {
@@ -670,7 +668,7 @@ fn draw_popup(f: &mut Frame, app: &mut App, area: Rect) {
                     if sel { accent() } else { dim() },
                 ));
                 let shown = fl.shown();
-                let editable = matches!(fl.kind, FieldKind::Text | FieldKind::Secret);
+                let editable = matches!(fl.kind, FieldKind::Text);
                 let (vis, cur_col) = if editable {
                     // keep the cursor visible in long values
                     let chars: Vec<char> = shown.chars().collect();
@@ -843,7 +841,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         ("r", "post: reply"),
         ("+", "post: react (cost and reward shown)"),
         ("b w H p", "post: bookmark · watch · hide · pin to profile"),
-        ("t  P  v", "post: tip · repost · vote in poll"),
+        ("P  v", "post: repost · vote in poll"),
         ("e  D", "post: edit · delete (your posts)"),
         ("x", "post: decrypt PGP message · send prompt: encrypt"),
         (
@@ -851,7 +849,6 @@ fn draw_help(f: &mut Frame, area: Rect) {
             "post: info and versions · links · open on the web",
         ),
         ("m", "post: remove from realm (realm controllers)"),
-        ("A Z X", "proposal: accept · reject · cancel"),
         ("", ""),
         (
             "f M B $ !",
@@ -861,7 +858,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         ("J  E  M", "realm: join/leave · edit · mute"),
         ("f  M", "tag feed: follow · mute tag"),
         ("d D w", "inbox: dismiss · clear all · unwatch"),
-        ("n", "proposals: new · realms: create"),
+        ("n", "realms: create"),
         ("q  Ctrl-C", "quit"),
         (
             "mouse",

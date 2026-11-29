@@ -2,8 +2,8 @@
 //!
 //! Most Taggr endpoints are raw `canister_query`/`canister_update` exports whose
 //! argument and reply bytes are JSON (`src/backend/queries.rs`, `updates.rs`).
-//! `add_post`, `edit_post`, the ICRC-1 methods and other canisters (ICP ledger,
-//! cycles minting canister, management canister, media buckets) are Candid.
+//! `add_post`, `edit_post`, the ICRC-1 methods and other canisters (ledgers, media
+//! buckets) are Candid.
 
 use anyhow::{Result, anyhow};
 use candid::Principal;
@@ -56,22 +56,6 @@ impl Ic {
         Ok(self
             .agent
             .update(canister, method)
-            .with_arg(arg)
-            .call_and_wait()
-            .await?)
-    }
-
-    /// Management canister calls must name the canister they act on as the effective id.
-    pub async fn mgmt_update(
-        &self,
-        effective: &Principal,
-        method: &str,
-        arg: Vec<u8>,
-    ) -> Result<Vec<u8>> {
-        Ok(self
-            .agent
-            .update(&Principal::management_canister(), method)
-            .with_effective_canister_id(*effective)
             .with_arg(arg)
             .call_and_wait()
             .await?)
