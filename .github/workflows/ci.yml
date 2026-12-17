@@ -111,16 +111,16 @@ jobs:
           CLI_NEW: ${{ needs.version.outputs.cli_new }}
         run: |
           mkdir dist
-          for bin in taggr-tui taggr-cli; do
-            case $bin in
-            taggr-tui) [ "$TUI_NEW" = true ] || continue ;;
-            taggr-cli) [ "$CLI_NEW" = true ] || continue ;;
+          for crate in taggr-tui taggr-cli; do
+            case $crate in
+            taggr-tui) [ "$TUI_NEW" = true ] || continue; out=taggr ;;
+            taggr-cli) [ "$CLI_NEW" = true ] || continue; out=taggr-cli ;;
             esac
-            cargo build --release --locked --target "$TARGET" -p "$bin"
-            strip "target/$TARGET/release/$bin"
-            tar="$bin-$TARGET.tar.gz"
-            cp "target/$TARGET/release/$bin" "$bin"
-            tar -czf "dist/$tar" "$bin"
+            cargo build --release --locked --target "$TARGET" -p "$crate"
+            strip "target/$TARGET/release/$out"
+            tar="$crate-$TARGET.tar.gz"
+            cp "target/$TARGET/release/$out" "$out"
+            tar -czf "dist/$tar" "$out"
             if command -v sha256sum >/dev/null; then
               (cd dist && sha256sum "$tar" > "$tar.sha256")
             else

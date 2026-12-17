@@ -1,17 +1,17 @@
-taggr-tui: Taggr in the terminal
+taggr: Taggr in the terminal
 
 USAGE
-  taggr-tui            start the TUI
-  taggr-tui --help     this text
+  taggr                start the TUI
+  taggr --help         this text
 
   Browsing works without signing in. To post and react, choose Sign in in the
-  sidebar: taggr-tui makes a session key and shows a link to the web app. Open
+  sidebar: taggr makes a session key and shows a link to the web app. Open
   it in a browser where you are signed in to Taggr (any sign-in method) and
-  choose Authorise; taggr-tui notices within seconds. The session acts as your
+  choose Authorise; taggr notices within seconds. The session acts as your
   account for 4 weeks, then Sign in shows a new link. Taggr can't revoke it
   early; Sign out deletes the key, which makes it useless.
   The key is kept in ~/.local/share/taggr-tui/session (mode 0600;
-  TAGGR_TUI_SESSION overrides). Only authorise links taggr-tui showed you.
+  TAGGR_TUI_SESSION overrides). Only authorise links taggr showed you.
 
   New accounts are created in the web app. Taggr doesn't let a session do what
   only the account's own key may: tips, sending ICP or tokens, proposals and
@@ -126,7 +126,7 @@ NOTIFICATIONS
   While the TUI runs and you are signed in, new unread inbox items trigger a
   desktop notification ("N new notifications" for more than 5 at once). The
   inbox is checked every minute and after s. Items present at startup are not
-  announced; nothing is shown while taggr-tui is closed. Each notification also
+  announced; nothing is shown while taggr is closed. Each notification also
   rings the terminal bell, so tmux marks the window (monitor-bell).
 
 PGP

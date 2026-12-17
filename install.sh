@@ -1,5 +1,6 @@
 #!/bin/sh
-# Install taggr-tui, or with --cli taggr-cli, from its latest release: one per
+# Install the TUI (binary taggr, package taggr-tui), or with --cli taggr-cli,
+# from its latest release: one per
 # version, made by CI when a push to main carries a new version of the crate.
 #   curl -fsSL https://raw.githubusercontent.com/TaggrNetwork/taggr-tui/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/TaggrNetwork/taggr-tui/main/install.sh | sh -s -- --cli
@@ -19,11 +20,12 @@ die() {
 # The TUI's releases are tagged v<version> and marked latest; the CLI's are
 # tagged cli-v<version>.
 name=taggr-tui
+bin=taggr
 prefix=v
 for arg in "$@"; do
 	case $arg in
-	--cli) name=taggr-cli prefix=cli-v ;;
-	--tui) name=taggr-tui prefix=v ;;
+	--cli) name=taggr-cli bin=taggr-cli prefix=cli-v ;;
+	--tui) name=taggr-tui bin=taggr prefix=v ;;
 	*) die "unknown argument $arg (--cli or --tui)" ;;
 	esac
 done
@@ -101,20 +103,20 @@ curl -fsSL -o "$tmp/$tar.sha256" "$base/$tar.sha256" ||
 
 (cd "$tmp" && $sum "$tar.sha256") >/dev/null 2>&1 || die "checksum mismatch for $tar"
 
-tar -xzf "$tmp/$tar" -C "$tmp" "$name" || die "extract failed: $tar"
+tar -xzf "$tmp/$tar" -C "$tmp" "$bin" || die "extract failed: $tar"
 
 # The binary is the authority on whether it runs here, and it is asked before
 # it replaces anything: a failure leaves an existing install as it was.
-chmod 755 "$tmp/$name"
-"$tmp/$name" --help >/dev/null ||
+chmod 755 "$tmp/$bin"
+"$tmp/$bin" --help >/dev/null ||
 	die "the binary does not run on this system ($(uname -s)/$(uname -m)); build from source with
   cargo install --git https://github.com/$repo --locked $name"
 
 mkdir -p "$dir" || die "cannot create $dir"
-install -m 755 "$tmp/$name" "$dir/$name" || die "cannot install to $dir"
-printf 'installed %s %s to %s\n' "$name" "$tag" "$dir/$name"
+install -m 755 "$tmp/$bin" "$dir/$bin" || die "cannot install to $dir"
+printf 'installed %s %s to %s\n' "$bin" "$tag" "$dir/$bin"
 
 case ":$PATH:" in
 *":$dir:"*) ;;
-*) printf 'add %s to PATH to run it as `%s`\n' "$dir" "$name" >&2 ;;
+*) printf 'add %s to PATH to run it as `%s`\n' "$dir" "$bin" >&2 ;;
 esac

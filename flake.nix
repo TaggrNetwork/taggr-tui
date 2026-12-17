@@ -30,7 +30,7 @@
         {
           default = {
             type = "app";
-            program = "${p.taggr-tui}/bin/taggr-tui";
+            program = "${p.taggr-tui}/bin/taggr";
           };
           taggr-cli = {
             type = "app";

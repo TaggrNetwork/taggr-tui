@@ -12,7 +12,7 @@ fn main() -> anyhow::Result<()> {
             print!("{}", include_str!("guide.txt"));
             Ok(())
         }
-        Some(a) => anyhow::bail!("unknown argument {a}; see taggr-tui --help"),
+        Some(a) => anyhow::bail!("unknown argument {a}; see taggr --help"),
         None => tui::run(config::Config::load()?),
     }
 }

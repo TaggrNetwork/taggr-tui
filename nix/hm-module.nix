@@ -25,7 +25,7 @@ in
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      description = "The taggr-tui package.";
+      description = "The taggr-tui package (binary `taggr`).";
     };
 
     settings = lib.mkOption {

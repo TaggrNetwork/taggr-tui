@@ -3,7 +3,7 @@
 Terminal clients for [Taggr](https://taggr.link), the decentralised social network on the
 Internet Computer:
 
-- **taggr-tui**, a full-screen client: feeds, realms, profiles, threads, inbox, posting in
+- **taggr** (package `taggr-tui`), a full-screen client: feeds, realms, profiles, threads, inbox, posting in
   `$EDITOR`, reactions, polls, PGP, wallet balances and more.
 - **taggr-cli**, a non-interactive client for coding agents: compact text or JSON output,
   `--dry-run` for every write, distinct exit codes.
@@ -44,7 +44,7 @@ app for those.
 ## Usage
 
 ```sh
-taggr-tui            # start; taggr-tui --help: keys, configuration, post format
+taggr                # start; taggr --help: keys, configuration, post format
 taggr-cli --help     # commands, output format, exit codes
 taggr-cli login      # prints the link, waits for the authorisation
 taggr-cli inbox

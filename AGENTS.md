@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guidance for coding agents working on this repository. User-facing documentation is the
-built-in help, `crates/taggr-tui/src/guide.txt` (`taggr-tui --help`) and
+built-in help, `crates/taggr-tui/src/guide.txt` (`taggr --help`) and
 `crates/taggr-cli/src/help.txt` (`taggr-cli --help`), plus `README.md`; keep them consistent
 with behaviour.
 
@@ -25,12 +25,12 @@ Check `../taggr/src/backend/updates.rs` before adding a write: it must use `call
 ## Commands
 
 ```sh
-cargo build                 # debug binaries: ./target/debug/taggr-tui, ./target/debug/taggr-cli
+cargo build                 # debug binaries: ./target/debug/taggr, ./target/debug/taggr-cli
 cargo test                  # unit tests (markdown, drafts, patches, session key, sign-in link, CLI)
 cargo clippy                # keep it clean
 cargo fmt
 nix build .#taggr-tui .#taggr-cli   # packages; only when touching nix/ or dependencies
-./target/debug/taggr-tui --help
+./target/debug/taggr --help
 ./target/debug/taggr-cli --help
 ```
 
@@ -62,7 +62,7 @@ stay untouched:
 ```sh
 S=$(mktemp -d)
 tmux -L uitest new -d -s t -x 140 -y 45 \
-  "env XDG_CACHE_HOME=$S/cache XDG_CONFIG_HOME=$S/cfg TAGGR_TUI_SESSION=$S/id ./target/debug/taggr-tui"
+  "env XDG_CACHE_HOME=$S/cache XDG_CONFIG_HOME=$S/cfg TAGGR_TUI_SESSION=$S/id ./target/debug/taggr"
 sleep 4; tmux -L uitest capture-pane -p -t t      # add -e to see colours
 tmux -L uitest send -t t j Enter                   # keys; sleep between Esc and letters
 tmux -L uitest kill-server
@@ -79,7 +79,7 @@ share; `crates/taggr-tui` is the TUI, `crates/taggr-cli` the agent CLI.
 
 | File | Responsibility |
 |---|---|
-| `crates/taggr-tui/src/main.rs` | entry point: `--help` prints `guide.txt`, otherwise loads config and runs the TUI |
+| `crates/taggr-tui/src/main.rs` | entry point of binary `taggr`: `--help` prints `guide.txt`, otherwise loads config and runs the TUI |
 | `crates/taggr-tui/src/guide.txt` | the help text: sign-in, config reference, keys, post format |
 | `crates/taggr-tui/src/config.rs` | `config.toml` (`TAGGR_TUI_CONFIG` overrides), session key and cache paths |
 | `crates/taggr-core/src/identity.rs` | random session key, key file (0600), delegation domain and sign-in link |

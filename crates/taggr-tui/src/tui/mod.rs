@@ -674,7 +674,7 @@ impl App {
         std::thread::spawn(move || {
             for (summary, body) in notes {
                 let _ = notify_rust::Notification::new()
-                    .appname("taggr-tui")
+                    .appname("taggr")
                     .icon("mail-unread")
                     .summary(&summary)
                     .body(&body)
@@ -1085,7 +1085,7 @@ pub fn run(cfg: Config) -> Result<()> {
             if let Some((id, armor)) = app.gpg_job.take() {
                 let gpg = app.cfg.gpg.clone();
                 let r = suspended(&mut terminal, || {
-                    eprintln!("taggr-tui: decrypting post #{id} with {gpg}…");
+                    eprintln!("taggr: decrypting post #{id} with {gpg}…");
                     crate::pgp::decrypt(&gpg, &armor, true)
                 })?;
                 app.decrypted_done(id, r);

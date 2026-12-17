@@ -3,7 +3,7 @@
   rustPlatform,
   pkg-config,
   aws-lc,
-  # one workspace binary: taggr-tui or taggr-cli
+  # one workspace crate: taggr-tui or taggr-cli
   pname ? "taggr-tui",
   description ? "Terminal client for Taggr, the decentralised social network",
 }:
@@ -37,7 +37,7 @@ rustPlatform.buildRustPackage {
 
   meta = {
     inherit description;
-    mainProgram = pname;
+    mainProgram = if pname == "taggr-tui" then "taggr" else pname;
     platforms = lib.platforms.linux;
   };
 }

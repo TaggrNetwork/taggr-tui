@@ -3,6 +3,10 @@ name = "taggr-tui"
 version = "0.1.21"
 edition = "2024"
 
+[[bin]]
+name = "taggr"
+path = "src/main.rs"
+
 [dependencies]
 taggr-core = { path = "../taggr-core" }
 anyhow.workspace = true
