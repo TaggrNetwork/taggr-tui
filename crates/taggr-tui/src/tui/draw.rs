@@ -119,6 +119,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     draw_status(f, app, bottom);
     paint_selection(f.buffer_mut(), app);
     if app.popup.is_some() {
+        f.buffer_mut()
+            .set_style(area, Style::default().add_modifier(Modifier::DIM));
         draw_popup(f, app, area);
     }
     hyperlinks(f.buffer_mut());
